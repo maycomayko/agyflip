@@ -22,21 +22,23 @@ The source version is defined in `src-tauri/Cargo.toml`. AgyFlip uses the bundle
 The release workflow runs in `maycomayko/agyflip`, which hosts the update endpoint embedded
 in the app.
 
-Generate one release signing key with `bun tauri signer generate --write-keys <private-key-path>`.
-Store the private key and its password in a secure backup. Set the repository variable
-`TAURI_UPDATER_PUBLIC_KEY` to the contents of the generated public key, and the Actions secret
-`TAURI_SIGNING_PRIVATE_KEY` to the contents of the private key. Set
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as an Actions secret if the key is password-protected.
-Keep this signing identity across releases so existing installations can verify newer packages.
+Keep a dedicated signing key on a trusted release machine. Generate it with
+`bun tauri signer generate --write-keys <private-key-path>` and store it securely. Set the
+repository variable `TAURI_UPDATER_PUBLIC_KEY` to the generated public key. The private key
+stays on the release machine. Keep the same key across releases so installed apps can verify
+future updates.
 
 1. Set the version in `src-tauri/Cargo.toml`, update the lockfile and add the matching changelog
    section. Merge the release commit to `main`.
-2. Run the **Release** workflow from `main` with that version. It creates a draft with the Apple
-   Silicon DMG, the Windows x64 NSIS installer, signed update artifacts and `latest.json`.
-3. Wait for **Verify draft update manifest** before publishing the draft. GitHub serves the
-   manifest from the latest stable release. Keep the draft private until both platform jobs
-   and the manifest check pass.
-4. Record the coverage of installation, relaunch and update testing in [the verification record](status.md).
+2. Run the **Release** workflow from `main` with that version. After both platform jobs pass,
+   download the Apple Silicon DMG and Windows x64 NSIS installer from the draft.
+3. On a Mac, verify the application in the DMG and archive the `AgyFlip.app` directory as
+   `AgyFlip.app.tar.gz`. Sign this archive and the Windows `-setup.exe` locally with
+   `bun tauri signer sign --private-key-path <private-key-path> --app-version <version> <artifact>`.
+4. Upload the archive and both `.sig` files. Add a Tauri `latest.json` with the release version
+   and the asset URLs and signature contents for `darwin-aarch64` and `windows-x86_64`.
+   Verify the archives, signatures and manifest before publishing the draft as the latest release.
+   Record the scope of installation, relaunch and update tests in [the verification record](status.md).
 
 The updater key is separate from the macOS app's ad-hoc code signature and any Windows installer
 code signature.

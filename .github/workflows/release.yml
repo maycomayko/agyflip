@@ -52,7 +52,7 @@ jobs:
       contents: write
     strategy:
       fail-fast: false
-      # The action reads/merges/replaces latest.json; keep its writers serial.
+      # Both builds upload to the same draft.
       max-parallel: 1
       matrix:
         include:
@@ -83,7 +83,7 @@ jobs:
           cargo fmt --check --manifest-path src-tauri/Cargo.toml
           cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - name: Configure signed update builds
+      - name: Embed the update verification key
         env:
           UPDATE_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
         run: |
@@ -95,7 +95,6 @@ jobs:
           if not key:
               raise SystemExit("Configure the TAURI_UPDATER_PUBLIC_KEY repository variable before releasing.")
           config = {
-              "bundle": {"createUpdaterArtifacts": True},
               "plugins": {"updater": {"pubkey": key}},
           }
           Path("agyflip-release.json").write_text(json.dumps(config), encoding="utf-8")
@@ -119,8 +118,6 @@ jobs:
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: bun tauri
           args: ${{ matrix.args }} --config agyflip-release.json
@@ -129,36 +126,20 @@ jobs:
           releaseName: AgyFlip ${{ inputs.version }}
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
-          updaterJsonPreferNsis: true
+          uploadUpdaterJson: false
+          uploadUpdaterSignatures: false
 
   verify:
-    name: Verify draft update manifest
+    name: Verify platform installers in draft
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Verify that both signed platform assets are listed
+      - name: Check installer uploads
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
-          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$RUNNER_TEMP"
-          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/assets.json"
-          python - <<'PYTHON'
-          import json, os
-          from pathlib import Path
-
-          folder = Path(os.environ["RUNNER_TEMP"])
-          version = os.environ["VERSION"]
-          manifest = json.loads((folder / "latest.json").read_text())
-          assets = json.loads((folder / "assets.json").read_text())["assets"]
-          names_by_api_url = {asset["apiUrl"]: asset["name"] for asset in assets}
-          names = set(names_by_api_url.values())
-          if manifest["version"].removeprefix("v") != version:
-              raise SystemExit("Update manifest version does not match the draft release.")
-          for target, suffix in (("darwin-aarch64", ".app.tar.gz"), ("windows-x86_64", "-setup.exe")):
-              entry = manifest["platforms"][target]
-              name = names_by_api_url.get(entry["url"], "")
-              if not entry["signature"] or not name.endswith(suffix) or f"{name}.sig" not in names:
-                  raise SystemExit(f"Missing signed update asset for {target}.")
-          PYTHON
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets,isDraft |
+            jq -e '.isDraft and ([.assets[].name | select(endswith(".dmg"))] | length == 1)
+              and ([.assets[].name | select(endswith("-setup.exe"))] | length == 1)' >/dev/null
