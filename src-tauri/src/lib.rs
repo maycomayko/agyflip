@@ -1,4 +1,4 @@
-//! OrbitSwitch: switch Antigravity accounts from the menu bar or tray.
+//! AgyFlip: switch Antigravity accounts from the menu bar or tray.
 
 mod accounts;
 mod antigravity;
@@ -21,6 +21,9 @@ mod system_tests;
 mod tokens;
 mod transaction;
 mod tray;
+mod updater;
+#[cfg(test)]
+mod updater_tests;
 mod vault;
 
 use std::sync::Arc;
@@ -43,6 +46,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -74,8 +78,10 @@ pub fn run() {
             commands::reveal_logs,
             commands::autostart_enabled,
             commands::set_autostart,
+            commands::check_update,
+            commands::install_update,
             commands::quit,
         ])
         .run(tauri::generate_context!())
-        .expect("OrbitSwitch failed to start");
+        .expect("AgyFlip failed to start");
 }

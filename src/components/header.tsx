@@ -3,7 +3,7 @@ import { antigravity } from "../client";
 import { ago } from "../format";
 import { t } from "../i18n";
 import type { ClientStatus, Snapshot } from "../types";
-import { MoreIcon, OrbitMark, RefreshIcon } from "./icons";
+import { AgyFlipMark, MoreIcon, RefreshIcon } from "./icons";
 import "./header.css";
 
 interface Props {
@@ -23,9 +23,9 @@ export function Header({ snapshot, status: clientStatus, onRefresh, onMore }: Pr
       : null;
   return (
     <header className="panel-header">
-      <OrbitMark className="brand-mark" width={22} height={22} />
+      <AgyFlipMark className="brand-mark" width={22} height={22} />
       <div className="brand">
-        <div className="brand-name">OrbitSwitch</div>
+        <div className="brand-name">AgyFlip</div>
         <div className="brand-status">
           <span className={`status-dot status-${status}`} />
           <span className="truncate">

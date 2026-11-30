@@ -44,9 +44,10 @@ pub struct Inner {
     pub refreshed_at: Option<DateTime<Utc>>,
     pub install: Option<Install>,
     pub running: bool,
+    pub pending_update: Option<tauri_plugin_updater::Update>,
 }
 
-/// Holds the single operation slot; dropping it returns OrbitSwitch to idle.
+/// Holds the single operation slot; dropping it returns AgyFlip to idle.
 pub struct OpGuard {
     orbit: Arc<Orbit>,
     _lock: OwnedMutexGuard<()>,
@@ -82,6 +83,7 @@ impl Orbit {
                 refreshed_at: None,
                 install,
                 running,
+                pending_update: None,
             }),
             client: OnceCell::new(),
             op_lock: Arc::new(tokio::sync::Mutex::new(())),
@@ -187,6 +189,10 @@ impl Orbit {
 
     pub fn http(&self) -> Result<reqwest::Client> {
         self.network.lock().expect("network poisoned").client()
+    }
+
+    pub fn update_proxy(&self) -> Result<Option<url::Url>> {
+        self.network.lock().expect("network poisoned").proxy_url()
     }
 
     pub fn save_network(&self, settings: NetworkSettings) -> Result<()> {

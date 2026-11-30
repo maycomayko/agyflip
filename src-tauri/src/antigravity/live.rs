@@ -3,7 +3,7 @@
 //! Antigravity's language server stores it with go-keyring under service
 //! `gemini`, account `antigravity`, and mirrors it to
 //! `~/.gemini/jetski-standalone-oauth-token`, which it reads when the keyring
-//! times out. OrbitSwitch reads the keyring first and verifies both on switch.
+//! times out. AgyFlip reads the keyring first and verifies both on switch.
 
 use std::fs;
 use std::io::Write;

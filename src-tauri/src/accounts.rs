@@ -101,7 +101,7 @@ pub async fn remove(orbit: &Arc<Orbit>, account_id: &str) -> Result<()> {
     })
 }
 
-/// Follows the account Antigravity is signed in with. A sign-in that OrbitSwitch
+/// Follows the account Antigravity is signed in with. A sign-in that AgyFlip
 /// has not seen yet (for example one made inside the IDE) is adopted once.
 pub async fn sync_live(orbit: &Arc<Orbit>) -> Result<()> {
     let Ok(_sync) = orbit.sync_lock.try_lock() else {

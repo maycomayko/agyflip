@@ -180,6 +180,7 @@ mod tests {
                 refreshed_at: None,
                 install: None,
                 running: false,
+                pending_update: None,
             },
         )
     }

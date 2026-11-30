@@ -5,7 +5,7 @@ use crate::network::NetworkStatus;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-pub const SNAPSHOT_EVENT: &str = "orbitswitch://snapshot";
+pub const SNAPSHOT_EVENT: &str = "agyflip://snapshot";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +77,30 @@ pub enum Operation {
     },
     Stopping,
     Restarting,
+    CheckingUpdate,
+    #[serde(rename_all = "camelCase")]
+    Updating {
+        step: UpdateStep,
+        downloaded: u64,
+        total: Option<u64>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateStep {
+    Downloading,
+    Verifying,
+    Installing,
+    #[cfg(target_os = "macos")]
+    Restarting,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub version: String,
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

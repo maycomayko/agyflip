@@ -13,9 +13,6 @@ use crate::google::cloudcode::Plan;
 use crate::provider::Provider;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[path = "registry_migration.rs"]
-mod migration;
-
 const FILE: &str = "accounts.json";
 const VERSION: u32 = 1;
 
@@ -70,12 +67,6 @@ pub fn fingerprint(refresh_token: &str) -> String {
 
 impl Registry {
     pub fn load(dir: &Path) -> Result<Registry> {
-        let mut registry = Self::read(dir)?;
-        migration::upgrade(&mut registry)?;
-        Ok(registry)
-    }
-
-    fn read(dir: &Path) -> Result<Registry> {
         let path = dir.join(FILE);
         let file: File = match fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,
@@ -93,6 +84,7 @@ impl Registry {
         Ok(Registry { path, file })
     }
 
+    #[cfg(test)]
     pub fn accounts(&self) -> &[Account] {
         &self.file.accounts
     }
@@ -207,24 +199,6 @@ impl Registry {
         }
         Ok(())
     }
-    #[cfg(test)]
-    fn native_fingerprint(&self, provider: Provider) -> Option<&str> {
-        self.file
-            .native_fingerprints
-            .get(&provider)
-            .map(String::as_str)
-    }
-    #[cfg(test)]
-    fn set_native_fingerprint(&mut self, provider: Provider, value: String) -> Result<()> {
-        let previous = self.file.native_fingerprints.clone();
-        self.file.native_fingerprints.insert(provider, value);
-        if let Err(error) = self.save() {
-            self.file.native_fingerprints = previous;
-            return Err(error);
-        }
-        Ok(())
-    }
-
     fn save(&self) -> Result<()> {
         write_file(&self.path, &serde_json::to_vec_pretty(&self.file)?)
     }
@@ -298,6 +272,57 @@ mod tests {
             picture: None,
             plan: None,
             added_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn agyflip_keeps_its_own_storage_beside_orbitswitch() {
+        let root = tempfile::tempdir().unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let identifier = config["identifier"].as_str().unwrap();
+        assert_eq!(config["productName"], "AgyFlip");
+        assert_eq!(identifier, "io.github.maycomayko.agyflip");
+        assert_eq!(crate::vault::SERVICE, "agyflip");
+
+        let mut original = Vec::new();
+        for id in [
+            "io.github.shengyy.orbitswitch",
+            "io.github.shengyy.agyorbit",
+        ] {
+            let dir = root.path().join(id);
+            let mut registry = Registry::load(&dir).unwrap();
+            registry.upsert(account(id, None)).unwrap();
+            registry.set_usage_enabled(true).unwrap();
+            fs::write(dir.join("network.json"), br#"{"localHttpProxyPort":10808}"#).unwrap();
+            for name in [FILE, "network.json"] {
+                let path = dir.join(name);
+                original.push((path.clone(), fs::read(path).unwrap()));
+            }
+        }
+
+        let dir = root.path().join(identifier);
+        let mut registry = Registry::load(&dir).unwrap();
+        assert!(registry.accounts().is_empty());
+        assert!(!registry.usage_enabled());
+        let mut network = crate::network::Network::load(&dir);
+        assert!(network.status().local_http_proxy_port.is_none());
+        network
+            .save(crate::network::NetworkSettings {
+                local_http_proxy_port: std::num::NonZeroU16::new(8080),
+            })
+            .unwrap();
+        assert_eq!(
+            crate::network::Network::load(&dir)
+                .status()
+                .local_http_proxy_port,
+            std::num::NonZeroU16::new(8080)
+        );
+        registry.upsert(account("agyflip", None)).unwrap();
+        assert_eq!(Registry::load(&dir).unwrap().accounts()[0].id, "agyflip");
+
+        for (path, contents) in original {
+            assert_eq!(fs::read(path).unwrap(), contents);
         }
     }
 

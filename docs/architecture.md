@@ -3,14 +3,14 @@
 Code map, data flow, switch sequences and persistence mechanisms. External contracts live in
 [antigravity-integration.md](antigravity-integration.md); data inventory lives in [SECURITY.md](../SECURITY.md).
 
-OrbitSwitch is a [Tauri 2](https://tauri.app) app: Rust executes all side effects and React renders
+AgyFlip is a [Tauri 2](https://tauri.app) app: Rust executes all side effects and React renders
 the backend snapshot, derives presentation state and requests operations through commands and plugins.
 
 ## Data flow
 
 ```text
  tray click ─▶ shell (popover / window) ─▶ React UI
-                                            │  invoke(command)        ▲ "orbitswitch://snapshot"
+                                            │  invoke(command)        ▲ "agyflip://snapshot"
                                             ▼                         │
                                   commands.rs ─▶ accounts / switcher / quota / scheduler
                                                  │
@@ -38,7 +38,6 @@ severity and recommendations from the snapshot.
 | `scheduler.rs` | 5-minute sign-in sync and opt-in quota refresh |
 | `autostart.rs` | Open at Login (SMAppService on macOS, Run key on Windows) |
 | `registry.rs` | Account metadata and fingerprints in `accounts.json` |
-| `registry_migration.rs` / `registry_migration_tests.rs` | One-time storage transfer before startup, copy journal, destination verification and resumable source cleanup |
 | `vault.rs` | Antigravity refresh tokens in the OS credential store |
 | `tokens.rs` | In-memory access-token cache |
 | `secret_store/` | macOS Keychain (`/usr/bin/security`) and Windows Credential Manager primitives |
@@ -87,20 +86,16 @@ failure. A default-browser launch failure keeps the copy action available.
 4. **Writing**: write keychain and `~/.gemini/jetski-standalone-oauth-token`, read back and verify;
    restore the previous credential and relaunch on failure.
 5. **Launching**: reopen Antigravity and confirm the saved sign-in still matches the target. Treat
-   failure to save OrbitSwitch’s local bookkeeping separately from the desktop launch.
+   failure to save AgyFlip’s local bookkeeping separately from the desktop launch.
 
 ## Persistence
 
-- Before loading normal account state, `registry_migration.rs` consumes the previous storage
-  namespace into the current one. Current metadata, grants and historical account removals take
-  precedence. A journal records hashes for staged credential copies before writes, allowing retries
-  to repair an incomplete copy without treating it as an existing current grant. The merged registry
-  is atomically written, synced and read back before source cleanup. Cleanup interruptions resume on
-  the next launch. Historical entries for other clients remain passive registry data. No old-store
-  fallback remains after the transfer; official client credentials and processes are unaffected.
+- AgyFlip stores accounts and preferences under app ID `io.github.maycomayko.agyflip`.
+  Tauri also uses this ID for its WebView data and single-instance lock. The OrbitSwitch and
+  AgyOrbit stores are outside this namespace.
 - `registry.rs` atomically writes `accounts.json` via a temporary file rename. The Antigravity
   refresh-token fingerprint prevents re-adopting a removed account until the native client signs
   into a different session.
-- `vault.rs` stores Antigravity refresh tokens under service `orbitswitch`. On macOS,
+- `vault.rs` stores Antigravity refresh tokens under service `agyflip`. On macOS,
   `secret_store/macos.rs` uses `/usr/bin/security` so items share the system tool's ACL with
   Antigravity's `go-keyring`.

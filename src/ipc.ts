@@ -2,7 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { BackendError, NetworkSettings, RelatedProcess, Snapshot } from "./types";
+import type { BackendError, NetworkSettings, RelatedProcess, Snapshot, UpdateInfo } from "./types";
 
 export const ipc = {
   snapshot: () => invoke<Snapshot>("get_snapshot"),
@@ -22,13 +22,15 @@ export const ipc = {
   revealLogs: () => invoke<void>("reveal_logs"),
   autostartEnabled: () => invoke<boolean>("autostart_enabled"),
   setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  installUpdate: (version: string) => invoke<void>("install_update", { version }),
   quit: () => invoke<void>("quit"),
 };
 
 export const onSnapshot = (handler: (snapshot: Snapshot) => void): Promise<UnlistenFn> =>
-  listen<Snapshot>("orbitswitch://snapshot", (event) => handler(event.payload));
+  listen<Snapshot>("agyflip://snapshot", (event) => handler(event.payload));
 
-export const onShown = (handler: () => void): Promise<UnlistenFn> => listen("orbitswitch://shown", handler);
+export const onShown = (handler: () => void): Promise<UnlistenFn> => listen("agyflip://shown", handler);
 
 export function asBackendError(error: unknown): BackendError {
   if (error && typeof error === "object" && "code" in error && "message" in error) {

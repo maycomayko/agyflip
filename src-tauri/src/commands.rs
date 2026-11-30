@@ -9,10 +9,10 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::antigravity::process;
 use crate::error::{Error, Result};
-use crate::model::{QuotaState, RelatedProcess, Snapshot};
+use crate::model::{QuotaState, RelatedProcess, Snapshot, UpdateInfo};
 use crate::network::{self, NetworkSettings};
 use crate::state::Orbit;
-use crate::{accounts, autostart, quota, scheduler, shell, switcher};
+use crate::{accounts, autostart, quota, scheduler, shell, switcher, updater};
 
 type Shared<'a> = State<'a, Arc<Orbit>>;
 
@@ -150,6 +150,20 @@ pub fn autostart_enabled() -> Result<bool> {
 #[tauri::command]
 pub fn set_autostart(enabled: bool) -> Result<()> {
     autostart::set_enabled(enabled)
+}
+
+#[tauri::command]
+pub async fn check_update(orbit: Shared<'_>) -> Result<Option<UpdateInfo>> {
+    updater::check(&orbit).await.inspect_err(|err| {
+        log::warn!("could not check for AgyFlip updates: {err}");
+    })
+}
+
+#[tauri::command]
+pub async fn install_update(orbit: Shared<'_>, version: String) -> Result<()> {
+    updater::install(&orbit, &version).await.inspect_err(|err| {
+        log::warn!("could not install the AgyFlip update: {err}");
+    })
 }
 
 #[tauri::command]

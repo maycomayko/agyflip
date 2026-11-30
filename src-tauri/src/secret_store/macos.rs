@@ -1,7 +1,7 @@
 //! Keychain access through `/usr/bin/security`, matching `go-keyring`.
 //!
 //! Calling the system tool binds each item's ACL to `/usr/bin/security`,
-//! avoiding keychain prompts across OrbitSwitch updates and Antigravity runs.
+//! avoiding keychain prompts across AgyFlip updates and Antigravity runs.
 //! Writes pass through `security -i` on stdin so secrets stay off the process list.
 
 use std::io::Write;

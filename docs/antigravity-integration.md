@@ -25,7 +25,7 @@ Antigravity's Go language server stores the active credential with
   UTF-8 JSON.
 
 The timeout fallback is raw JSON in `~/.gemini/jetski-standalone-oauth-token` (mode `0600`). It may
-be absent when the Keychain works. OrbitSwitch reads the keyring first. On a switch it writes and
+be absent when the Keychain works. AgyFlip reads the keyring first. On a switch it writes and
 verifies both locations, restoring each previous value or absence if verification fails.
 
 ## Credential bundle
@@ -45,9 +45,9 @@ verifies both locations, restoring each previous value or absence if verificatio
 
 - `token` matches `golang.org/x/oauth2.Token`; `expiry` uses RFC 3339 with the local offset.
 - `auth_method` is `consumer` for personal Google accounts.
-- Desktop 2.35.2 stores `id_token_email` for the signed-in personal account. OrbitSwitch populates
+- Desktop 2.35.2 stores `id_token_email` for the signed-in personal account. AgyFlip populates
   it from the verified destination profile before closing the app.
-- `id_token` is optional. OrbitSwitch resolves the account ID and profile from Google UserInfo
+- `id_token` is optional. AgyFlip resolves the account ID and profile from Google UserInfo
   using the bundle's access token, with usable ID-token claims as a fallback. Unknown fields are
   preserved on round-trip.
 
@@ -75,7 +75,7 @@ Base URL: `https://daily-cloudcode-pa.googleapis.com/v1internal` (`POST` with be
   (`Models within this group: …`) and `buckets[]` (`window`: `5h` or `weekly`, `remainingFraction`,
   `resetTime`). Proto3 JSON omits `0`, so a bucket without `remainingFraction` is exhausted (`0.0`).
   The listed models in each group share that group's quota. `Gemini Models` and `Claude and GPT
-  models` are the shared pools used for account recommendations. OrbitSwitch shows groups with at
+  models` are the shared pools used for account recommendations. AgyFlip shows groups with at
   least one reported quota window. Other groups retain their reported name and windows. See
   [Antigravity plans](https://antigravity.google/docs/plans#baseline-quota) for model eligibility
   and shared quota by tier.
@@ -86,7 +86,7 @@ Base URL: `https://daily-cloudcode-pa.googleapis.com/v1internal` (`POST` with be
 
 ## Processes
 
-OrbitSwitch waits for the processes in the selected desktop installation before rewriting its sign-in:
+AgyFlip waits for the processes in the selected desktop installation before rewriting its sign-in:
 
 - `Antigravity.app/Contents/MacOS/Antigravity` (Windows: `Antigravity.exe`)
 - Electron helpers and `Contents/Resources/bin/language_server` under the install root

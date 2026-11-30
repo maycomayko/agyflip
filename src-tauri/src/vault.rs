@@ -1,10 +1,10 @@
 //! Per-account refresh tokens, kept in the platform credential store under
-//! service `orbitswitch` and keyed by the Google account's stable `sub`.
+//! service `agyflip` and keyed by the Google account's stable `sub`.
 
 use crate::error::Result;
 use crate::secret_store;
 
-pub(crate) const SERVICE: &str = "orbitswitch";
+pub(crate) const SERVICE: &str = "agyflip";
 
 pub fn get(account_id: &str) -> Result<Option<String>> {
     secret_store::get(SERVICE, account_id)

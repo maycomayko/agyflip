@@ -1,4 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { antigravity } from "./client";
 import { AccountCard } from "./components/account-card";
@@ -9,24 +10,26 @@ import { Footer } from "./components/footer";
 import { Header } from "./components/header";
 import { NetworkSheet } from "./components/network-sheet";
 import { ResultSheet } from "./components/result-sheet";
+import { UpdateSheet } from "./components/update-sheet";
 import { displayName } from "./format";
 import { useAutosize } from "./hooks/use-autosize";
 import { useSnapshot } from "./hooks/use-snapshot";
 import { useTicker } from "./hooks/use-ticker";
 import { errorText, t } from "./i18n";
 import { asBackendError, ipc, onShown } from "./ipc";
-import { showAccountMenu, showAppMenu } from "./menus";
+import { RELEASES, showAccountMenu, showAppMenu } from "./menus";
 import { bestAccountId } from "./quota";
-import type { Account, ProcessKind, RelatedProcess } from "./types";
+import type { Account, ProcessKind, RelatedProcess, UpdateInfo } from "./types";
 import "./app.css";
 
 type Dialog =
   | { kind: "network" }
+  | { kind: "update"; update: UpdateInfo }
   | { kind: "enableUsage" }
   | { kind: "switch"; account: Account; processes: RelatedProcess[] }
   | { kind: "remove"; account: Account }
   | { kind: "stop" | "restart"; processes: RelatedProcess[] }
-  | { kind: "result"; tone: "success" | "error"; message: string };
+  | { kind: "result"; tone: "success" | "error"; message: string; releaseFallback?: boolean };
 
 const PROCESS_ORDER: ProcessKind[] = ["app", "languageServer", "helper"];
 
@@ -81,6 +84,22 @@ export function App() {
   );
 
   const addAccount = () => ipc.addAccount().catch(fail);
+  const updateFailed = (error: unknown) => {
+    const { code, message } = asBackendError(error);
+    setDialog({ kind: "result", tone: "error", message: errorText(code, message), releaseFallback: true });
+  };
+  const checkUpdate = async () => {
+    try {
+      const update = await ipc.checkUpdate();
+      setDialog(
+        update
+          ? { kind: "update", update }
+          : { kind: "result", tone: "success", message: t("update.current") },
+      );
+    } catch (error) {
+      updateFailed(error);
+    }
+  };
   const askSwitch = async (account: Account) =>
     setDialog({ kind: "switch", account, processes: await ipc.runningProcesses() });
   const askClient = async (kind: "stop" | "restart") => {
@@ -96,6 +115,9 @@ export function App() {
     if (!dialog || dialog.kind === "result" || dialog.kind === "network") return;
     setDialog(null);
     switch (dialog.kind) {
+      case "update":
+        ipc.installUpdate(dialog.update.version).catch(updateFailed);
+        break;
       case "switch": {
         const label = displayName(dialog.account.name, dialog.account.email);
         ipc
@@ -136,6 +158,7 @@ export function App() {
           onRefresh={() => ipc.refresh(true).catch(fail)}
           onMore={(event) =>
             showAppMenu(event, snapshot, {
+              onCheckUpdate: checkUpdate,
               onNetwork: () => setDialog({ kind: "network" }),
               onToggleUsage: () => {
                 if (snapshot.usageEnabled) ipc.setUsageEnabled(false).catch(fail);
@@ -195,7 +218,26 @@ export function App() {
           onCancel={closeDialog}
         />
       ) : dialog?.kind === "result" ? (
-        <ResultSheet tone={dialog.tone} message={dialog.message} onClose={closeDialog} />
+        <ResultSheet
+          tone={dialog.tone}
+          message={dialog.message}
+          onClose={closeDialog}
+          secondaryAction={
+            dialog.releaseFallback
+              ? {
+                  label: t("update.releases"),
+                  onClick: () => openUrl(RELEASES).catch(fail),
+                }
+              : undefined
+          }
+        />
+      ) : dialog?.kind === "update" ? (
+        <UpdateSheet
+          update={dialog.update}
+          currentVersion={snapshot.version}
+          onConfirm={confirmDialog}
+          onCancel={closeDialog}
+        />
       ) : dialog?.kind === "switch" ? (
         <ConfirmSheet
           title={t("confirm.switch.title", { email: dialog.account.email })}

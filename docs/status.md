@@ -11,6 +11,26 @@ Update this page in the same PR whenever verification scope changes.
 | Installer | Native architecture `.app`, ad-hoc signed | NSIS `-setup.exe`, unsigned |
 | Verified on a real installation | Yes (macOS 27) | **Not verified** ([#3](https://github.com/shengyy/orbitswitch/issues/3)) |
 
+**AgyFlip native sign-in adoption (macOS, Antigravity 2.35.2)**. On the first launch, the system-network request for Google profile data failed. After configuring AgyFlip's own loopback HTTP proxy and reopening it, the app matched the active Antigravity sign-in and saved one account in its own registry. The previous OrbitSwitch installation and registry passed a before-and-after hash check.
+
+## AgyFlip coexistence
+
+- A registry test uses separate AgyFlip, OrbitSwitch and AgyOrbit directories. It checks that
+  AgyFlip starts with its own defaults and that changes leave the other accounts and preferences
+  byte-for-byte intact. Simultaneous operation with an installed upstream app remains
+  unverified on macOS and Windows.
+
+## AgyFlip updater verification
+
+- **macOS arm64 (27.2.1)**: an isolated test build installed under `/Applications` updated
+  from 0.4.2 to 0.4.3 and relaunched as a new process. The test called the native update
+  commands against a loopback HTTPS feed through the configured local HTTP proxy. A corrupted
+  package was rejected before installation. The verified package replaced the app, and the
+  synthetic account registry and network settings kept their original hashes. This test used
+  a test signing identity and feed. The public GitHub Release path remains unverified.
+- **Windows x64**: build configuration targets the existing NSIS installer. In-app installation
+  and relaunch on Windows are not yet verified.
+
 ## Installed-client verification (macOS)
 
 - **OrbitSwitch storage upgrade** (0.2.1 → 0.2.2, macOS 27):
@@ -77,4 +97,4 @@ Update this page in the same PR whenever verification scope changes.
 ## Known limitations
 
 Accepted limitations are tracked under
-[`deferred`](https://github.com/shengyy/orbitswitch/issues?q=is%3Aissue+is%3Aopen+label%3Adeferred).
+[`deferred`](https://github.com/maycomayko/agyflip/issues?q=is%3Aissue+is%3Aopen+label%3Adeferred).

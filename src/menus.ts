@@ -12,7 +12,8 @@ import { t } from "./i18n";
 import { ipc } from "./ipc";
 import type { Account, Snapshot } from "./types";
 
-const REPOSITORY = "https://github.com/maycomayko/orbitswitch/tree/antigravity-2.35.2";
+const REPOSITORY = "https://github.com/maycomayko/agyflip";
+export const RELEASES = `${REPOSITORY}/releases/latest`;
 
 type Entry = "separator" | { text: string; action?: () => void; enabled?: boolean; checked?: boolean };
 
@@ -45,6 +46,7 @@ async function popup(entries: Entry[], at: LogicalPosition) {
 
 interface AppActions {
   onNetwork: () => void;
+  onCheckUpdate: () => void;
   onToggleUsage: () => void;
 }
 
@@ -53,7 +55,12 @@ export async function showAppMenu(event: MouseEvent, snapshot: Snapshot, actions
   const launchAtLogin = await ipc.autostartEnabled().catch(() => false);
   await popup(
     [
-      { text: `OrbitSwitch ${snapshot.version}`, enabled: false },
+      { text: `AgyFlip ${snapshot.version}`, enabled: false },
+      {
+        text: t("menu.checkUpdate"),
+        enabled: snapshot.operation.kind === "idle",
+        action: actions.onCheckUpdate,
+      },
       "separator",
       { text: t("network.title"), action: actions.onNetwork },
       {

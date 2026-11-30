@@ -1,4 +1,4 @@
-# OrbitSwitch · Agent 指引
+# AgyFlip · Agent 指引
 
 公开仓库（MIT）：在菜单栏 / 系统托盘切换 Antigravity 订阅账号并查看各账号额度。Tauri 2：Rust 后端执行全部副作用，React 前端从后端快照派生展示数据并请求操作。本文件每次会话都会加载，只放读代码推断不出、且每次任务都成立的边界；细则在下表的文档里，用到时再读。`CLAUDE.md` 导入本文件，人类流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 

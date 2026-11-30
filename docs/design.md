@@ -41,16 +41,19 @@ Visual presentation, interaction, icons and screenshots for the app. Product rul
 - `src/styles/tokens.css` defines all light/dark surface, text, mineral-green accent (`#476f5b` /
   `#82aa98`) and semantic status tokens. Typography uses the system font at 13 px (11–11.5 px
   secondary) with tabular numerals.
-- `assets/brand/app-icon.svg` owns the three-segment rotary selector app icon;
+- `assets/brand/app-icon.svg` owns the mint and ivory shapes on the pine-green app icon;
   `assets/brand/tray-template.svg` owns the monochrome tray template mark.
 
 Regenerate bundled icons after editing the SVGs:
 
 ```bash
-rsvg-convert -w 1024 -h 1024 assets/brand/app-icon.svg -o /tmp/orbitswitch-icon.png
-bun tauri icon /tmp/orbitswitch-icon.png -o src-tauri/icons
-rm -rf src-tauri/icons/android src-tauri/icons/ios src-tauri/icons/Square*Logo.png src-tauri/icons/StoreLogo.png src-tauri/icons/64x64.png
-rsvg-convert -h 36 assets/brand/tray-template.svg -o src-tauri/icons/tray-template.png
+icon_dir=$(mktemp -d)
+bun tauri icon assets/brand/app-icon.svg -o "$icon_dir/app"
+bun tauri icon assets/brand/tray-template.svg -o "$icon_dir/tray" --png 36
+for icon in 32x32.png 128x128.png 128x128@2x.png icon.icns icon.ico icon.png; do
+  cp "$icon_dir/app/$icon" "src-tauri/icons/$icon"
+done
+cp "$icon_dir/tray/36x36.png" src-tauri/icons/tray-template.png
 ```
 
 ## Screenshots

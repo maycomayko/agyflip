@@ -1,0 +1,164 @@
+name: Release
+run-name: Release v${{ inputs.version }} by @${{ github.actor }}
+
+# Started by hand from the Actions tab on main. Builds the macOS and Windows
+# installers from main's current commit and attaches them to a draft release
+# tagged v<version>; publishing the draft creates the tag.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, exactly as in src-tauri/Cargo.toml
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  authorize:
+    name: Authorize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the public update repository
+        run: test "$GITHUB_REPOSITORY" = "maycomayko/agyflip"
+      - name: Only from main
+        run: test "${{ github.ref }}" = "refs/heads/main" || { echo "::error::Run the release from main."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version matches Cargo.toml and is not released yet
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          declared="$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)"
+          test "$declared" = "$VERSION" || { echo "::error::Cargo.toml declares $declared, not $VERSION."; exit 1; }
+          if release="$(gh release view "v$VERSION" --json isDraft,targetCommitish)"; then
+            jq -e --arg commit "$GITHUB_SHA" '.isDraft and .targetCommitish == $commit' <<< "$release" >/dev/null
+          fi
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: authorize
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # The action reads/merges/replaces latest.json; keep its writers serial.
+      max-parallel: 1
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target aarch64-apple-darwin --bundles app,dmg
+          - os: windows-latest
+            args: --target x86_64-pc-windows-msvc --bundles nsis
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri
+          # Same key in CI and Release so PR checks can restore what main saved (OS/arch stay in the key).
+          shared-key: tauri
+          # Release runs on main are the only cache writers; PR checks restore this cache.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: bun install --frozen-lockfile
+      - name: Verify release source
+        run: |
+          bun run check
+          bun run test
+          bun run build
+          cargo fmt --check --manifest-path src-tauri/Cargo.toml
+          cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Configure signed update builds
+        env:
+          UPDATE_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+
+          key = os.environ["UPDATE_PUBLIC_KEY"].strip()
+          if not key:
+              raise SystemExit("Configure the TAURI_UPDATER_PUBLIC_KEY repository variable before releasing.")
+          config = {
+              "bundle": {"createUpdaterArtifacts": True},
+              "plugins": {"updater": {"pubkey": key}},
+          }
+          Path("agyflip-release.json").write_text(json.dumps(config), encoding="utf-8")
+          PYTHON
+      - name: Release notes from the changelog
+        id: notes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PYTHON'
+          import os, re, uuid
+          from pathlib import Path
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          match = re.search(r"^## \[" + re.escape(os.environ["VERSION"]) + r"\][^\n]*\n(.*?)(?=^## \[|\Z)", changelog, re.M | re.S)
+          if not match or not match[1].strip():
+              raise SystemExit("Missing release notes in CHANGELOG.md")
+          delimiter = str(uuid.uuid4())
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"body<<{delimiter}\n{match[1].strip()}\n{delimiter}\n")
+          PYTHON
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: bun tauri
+          args: ${{ matrix.args }} --config agyflip-release.json
+          tagName: v${{ inputs.version }}
+          releaseCommitish: ${{ github.sha }}
+          releaseName: AgyFlip ${{ inputs.version }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: true
+          updaterJsonPreferNsis: true
+
+  verify:
+    name: Verify draft update manifest
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify that both signed platform assets are listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$RUNNER_TEMP"
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/assets.json"
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+
+          folder = Path(os.environ["RUNNER_TEMP"])
+          version = os.environ["VERSION"]
+          manifest = json.loads((folder / "latest.json").read_text())
+          assets = json.loads((folder / "assets.json").read_text())["assets"]
+          names_by_api_url = {asset["apiUrl"]: asset["name"] for asset in assets}
+          names = set(names_by_api_url.values())
+          if manifest["version"].removeprefix("v") != version:
+              raise SystemExit("Update manifest version does not match the draft release.")
+          for target, suffix in (("darwin-aarch64", ".app.tar.gz"), ("windows-x86_64", "-setup.exe")):
+              entry = manifest["platforms"][target]
+              name = names_by_api_url.get(entry["url"], "")
+              if not entry["signature"] or not name.endswith(suffix) or f"{name}.sig" not in names:
+                  raise SystemExit(f"Missing signed update asset for {target}.")
+          PYTHON

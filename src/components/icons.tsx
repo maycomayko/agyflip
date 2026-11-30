@@ -1,7 +1,7 @@
 // Inline SVG icons drawn on a 16px grid; they inherit `currentColor`.
 
 import type { ImgHTMLAttributes, SVGProps } from "react";
-import orbitLogo from "../../assets/brand/app-icon.svg?url";
+import agyFlipLogo from "../../assets/brand/app-icon.svg?url";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -78,6 +78,6 @@ export const WarningIcon = (props: IconProps) => (
 );
 
 /** Shared brand asset; the label around it supplies its accessible name. */
-export const OrbitMark = (props: ImgHTMLAttributes<HTMLImageElement>) => (
-  <img src={orbitLogo} width={18} height={18} {...props} alt="" aria-hidden="true" />
+export const AgyFlipMark = (props: ImgHTMLAttributes<HTMLImageElement>) => (
+  <img src={agyFlipLogo} width={18} height={18} {...props} alt="" aria-hidden="true" />
 );

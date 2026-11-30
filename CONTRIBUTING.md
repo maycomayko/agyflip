@@ -58,7 +58,7 @@ or contract.
 
 - One focused change per PR with a short imperative title.
 - Record user-visible changes under `[Unreleased]` in `CHANGELOG.md`.
-- Keep `README.md` and `README.zh-CN.md` in sync.
+- Keep `README.md` and `README.en.md` in sync.
 - Never include tokens, real account emails or personal paths.
 - UI changes: run `bun scripts/screenshot/render.ts` and attach light/dark screenshots using fictional
   accounts.

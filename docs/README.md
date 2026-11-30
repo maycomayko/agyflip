@@ -7,7 +7,7 @@ only **current** facts.
 
 | Document | Responsibility |
 |---|---|
-| [README.md](../README.md) / [README.zh-CN.md](../README.zh-CN.md) | User overview, installation and usage (kept in sync) |
+| [README.md](../README.md) / [README.en.md](../README.en.md) | User overview, installation and usage (kept in sync) |
 | [PRODUCT.md](../PRODUCT.md) | Product rules and non-goals |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Human contributor workflow: setup, checks, issues, pull requests |
 | [AGENTS.md](../AGENTS.md) | Coding-agent boundaries and routing, loaded every session |
@@ -58,7 +58,7 @@ A new directory requires a single responsibility and a row here in the same chan
   questions.
 - **Verified, then written.** Record client and platform facts only after verifying on a real
   installation with the version; mark unchecked behavior *not verified*.
-- **Language.** User and contributor docs are in English (`README.zh-CN.md` in Simplified Chinese);
+- **Language.** The default README is in Simplified Chinese and `README.en.md` is its English translation;
   `AGENTS.md` and `CLAUDE.md` are in Chinese.
 - **Names.** Lowercase kebab-case for files and directories, except conventional root files and
   language-required module names.

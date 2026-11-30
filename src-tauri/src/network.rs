@@ -1,4 +1,4 @@
-//! OrbitSwitch 的网络偏好和不带账号凭据的连通性检查。
+//! AgyFlip 的网络偏好和不带账号凭据的连通性检查。
 
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
@@ -41,7 +41,7 @@ impl Network {
         };
         let client = settings.and_then(|settings| build_client(settings).ok());
         if client.is_none() {
-            log::warn!("OrbitSwitch network configuration could not be loaded");
+            log::warn!("AgyFlip network configuration could not be loaded");
         } else if let Some(port) = settings.and_then(|settings| settings.local_http_proxy_port) {
             log::info!("using configured loopback HTTPS proxy on port {port}");
         } else {
@@ -65,6 +65,13 @@ impl Network {
         self.client.clone().ok_or(Error::NetworkConfiguration)
     }
 
+    pub fn proxy_url(&self) -> Result<Option<url::Url>> {
+        if self.client.is_none() {
+            return Err(Error::NetworkConfiguration);
+        }
+        Ok(self.settings.local_http_proxy_port.map(proxy_url))
+    }
+
     pub fn save(&mut self, settings: NetworkSettings) -> Result<()> {
         let client = build_client(settings)?;
         if settings.local_http_proxy_port.is_some() {
@@ -80,6 +87,13 @@ impl Network {
     }
 }
 
+fn proxy_url(port: NonZeroU16) -> url::Url {
+    // The host is constant and the port is a validated u16.
+    format!("http://127.0.0.1:{port}")
+        .parse()
+        .expect("valid proxy URL")
+}
+
 fn build_client(settings: NetworkSettings) -> Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         .user_agent(USER_AGENT)
@@ -87,7 +101,7 @@ fn build_client(settings: NetworkSettings) -> Result<reqwest::Client> {
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30));
     if let Some(port) = settings.local_http_proxy_port {
-        builder = builder.proxy(reqwest::Proxy::https(format!("http://127.0.0.1:{port}"))?);
+        builder = builder.proxy(reqwest::Proxy::https(proxy_url(port))?);
     }
     Ok(builder.build()?)
 }
@@ -122,6 +136,10 @@ mod tests {
             NonZeroU16::new(10808)
         );
         assert!(!network.status().invalid);
+        assert_eq!(
+            network.proxy_url().unwrap().unwrap().as_str(),
+            "http://127.0.0.1:10808/"
+        );
 
         std::fs::write(&path, br#"{"localHttpProxyPort":0}"#).unwrap();
         let mut network = Network::load(dir.path());
@@ -131,5 +149,6 @@ mod tests {
         network.save(NetworkSettings::default()).unwrap();
         assert!(!path.exists());
         assert!(network.client().is_ok());
+        assert_eq!(network.proxy_url().unwrap(), None);
     }
 }

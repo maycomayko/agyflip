@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { antigravity } from "../client";
-import { displayName } from "../format";
+import { displayName, percent } from "../format";
 import { t } from "../i18n";
 import type { Account, Operation, SwitchStep } from "../types";
-import { CheckIcon, OrbitMark } from "./icons";
+import { AgyFlipMark, CheckIcon } from "./icons";
 import { Sheet, SheetActions } from "./sheet";
 import "./activity-sheet.css";
+import "./update-sheet.css";
 
 const STEPS: SwitchStep[] = ["preparing", "closing", "writing", "launching"];
 
@@ -23,7 +24,7 @@ export function ActivitySheet({ operation, accounts, onCancelAdd, onCopySignInLi
     return (
       <Sheet onDismiss={onCancelAdd}>
         <div className="activity-hero">
-          <OrbitMark className="orbiting" width={40} height={40} />
+          <AgyFlipMark className="orbiting" width={40} height={40} />
         </div>
         <h2 className="center">{t("adding.title")}</h2>
         <p className="center">{t("adding.body", antigravity)}</p>
@@ -53,6 +54,29 @@ export function ActivitySheet({ operation, accounts, onCancelAdd, onCopySignInLi
             {t(copyState === "copied" ? "adding.copied" : "adding.copyLink")}
           </button>
         </SheetActions>
+      </Sheet>
+    );
+  }
+
+  if (operation.kind === "updating") {
+    const { step, downloaded, total } = operation;
+    const showProgress = step === "downloading" && !!total;
+    return (
+      <Sheet>
+        <h2>{t("update.progressTitle")}</h2>
+        {showProgress && (
+          <progress
+            className="update-progress"
+            aria-label={t("update.downloading")}
+            value={downloaded}
+            max={total}
+          />
+        )}
+        <div className="activity-line" role="status">
+          {!showProgress && <span className="spinner" />}
+          {t(`update.${step}`)}
+          {showProgress && ` ${percent(downloaded / total)}`}
+        </div>
       </Sheet>
     );
   }

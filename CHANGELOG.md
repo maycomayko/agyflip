@@ -1,10 +1,25 @@
 # Changelog
 
-All notable changes to OrbitSwitch are documented here. The format follows
+All notable changes to AgyFlip are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.4.3] - 2026-11-30
+
+### Added
+
+- Check for signed AgyFlip updates from the app menu and install them after confirmation.
+  Checks and downloads use the app's network settings. Install the first AgyFlip release
+  manually. Subsequent AgyFlip releases use the same account and preference storage.
+
+### Changed
+
+- Rename the app to AgyFlip and give it its own app ID, account store and credential service.
+  OrbitSwitch can remain installed with its data. Re-add any additional accounts and set up
+  app preferences in AgyFlip. See [running alongside OrbitSwitch](docs/release.md#running-alongside-orbitswitch).
+- Give AgyFlip its own app icon and menu bar mark.
 
 ## [0.4.2] - 2026-11-27
 

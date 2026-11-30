@@ -5,6 +5,7 @@
 //! reports; it must never contain tokens or other secrets.
 
 use serde::{Serialize, Serializer, ser::SerializeStruct};
+use tauri_plugin_updater::Error as UpdaterError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -48,6 +49,12 @@ pub enum Error {
     AccountNotFound,
     #[error("another operation is in progress")]
     Busy,
+    #[error("AgyFlip update failed: {0}")]
+    Update(#[from] UpdaterError),
+    #[error("this update is no longer available; check again")]
+    UpdateUnavailable,
+    #[error("app updates require a supported AgyFlip release installation")]
+    UpdateNotInstalled,
     #[error("the written credential did not read back as the target account")]
     VerifyFailed,
     #[error("I/O error: {0}")]
@@ -78,6 +85,19 @@ impl Error {
             Self::LaunchAfterSwitch(_) => "launch_after_switch",
             Self::AccountNotFound => "account_not_found",
             Self::Busy => "busy",
+            Self::Update(
+                UpdaterError::Reqwest(_) | UpdaterError::Network(_) | UpdaterError::ReleaseNotFound,
+            ) => "update_network",
+            Self::Update(
+                UpdaterError::Minisign(_)
+                | UpdaterError::Base64(_)
+                | UpdaterError::SignatureUtf8(_)
+                | UpdaterError::SignedVersionMismatch { .. }
+                | UpdaterError::MissingSignedVersion,
+            ) => "update_signature",
+            Self::Update(_) => "update",
+            Self::UpdateUnavailable => "update_unavailable",
+            Self::UpdateNotInstalled => "update_not_installed",
             Self::VerifyFailed => "verify_failed",
             Self::Io(_) => "io",
             Self::Invalid(_) => "invalid",

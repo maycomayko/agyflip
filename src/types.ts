@@ -59,7 +59,16 @@ export type Operation =
   | { kind: "removing" }
   | { kind: "switching"; targetId: string; step: SwitchStep }
   | { kind: "stopping" }
-  | { kind: "restarting" };
+  | { kind: "restarting" }
+  | { kind: "checkingUpdate" }
+  | { kind: "updating"; step: UpdateStep; downloaded: number; total: number | null };
+
+export type UpdateStep = "downloading" | "verifying" | "installing" | "restarting";
+
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+}
 
 export interface Snapshot {
   platform: "macos" | "windows" | "linux";
