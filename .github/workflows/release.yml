@@ -58,8 +58,10 @@ jobs:
         include:
           - os: macos-latest
             args: --target aarch64-apple-darwin --bundles app,dmg
+            installer_suffix: .dmg
           - os: windows-latest
             args: --target x86_64-pc-windows-msvc --bundles nsis
+            installer_suffix: -setup.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -128,18 +130,12 @@ jobs:
           releaseDraft: true
           uploadUpdaterJson: false
           uploadUpdaterSignatures: false
-
-  verify:
-    name: Verify platform installers in draft
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check installer uploads
+      - name: Confirm this platform's draft installer
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          INSTALLER_SUFFIX: ${{ matrix.installer_suffix }}
         run: |
           gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets,isDraft |
-            jq -e '.isDraft and ([.assets[].name | select(endswith(".dmg"))] | length == 1)
-              and ([.assets[].name | select(endswith("-setup.exe"))] | length == 1)' >/dev/null
+            jq -e --arg suffix "$INSTALLER_SUFFIX" '.isDraft and
+              ([.assets[].name | select(endswith($suffix))] | length == 1)' >/dev/null
