@@ -69,6 +69,12 @@ impl Bundle {
         })
     }
 
+    /// 只沿用客户端生成的会话元数据，避免复制上一个账号的私有字段。
+    pub fn set_unified_writer(&mut self, writer: &str) {
+        self.extra.insert("unified".into(), true.into());
+        self.extra.insert("writer_id".into(), writer.into());
+    }
+
     /// Parses either the keyring encoding or plain JSON.
     pub fn decode(raw: &str) -> Result<Bundle> {
         let raw = raw.trim();

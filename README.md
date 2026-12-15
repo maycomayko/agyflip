@@ -7,6 +7,7 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/hero-zh-dark.png"><img src="assets/screenshots/hero-zh-light.png" width="460" alt="AgyFlip 默认界面，使用两个虚构账号"></picture>
 
 - **切换账号。** 自动识别当前登录。在浏览器授权第二个账号后，点账号卡片即可切换并重新打开桌面端。
+  使用统一登录时，请先在桌面端登录个人 Google 账号。切换后，本机 CLI 和 IDE 扩展可能同步换号。
 - **按需查看套餐和额度。** 默认关闭。通过 **⋯ → 显示套餐和额度** 阅读并确认账号风险后，才会调用 Google 内部接口查询。
 - **设置网络。** 从 **··· → 网络设置** 选择跟随系统网络或使用本机 HTTP 代理，保存前可以测试连接。
 - **检查更新。** 通过 **⋯ → 检查更新…** 查询 GitHub 上的新版本并安装签名更新。AgyFlip 可以[和 OrbitSwitch 同时安装](docs/release.md#running-alongside-orbitswitch)。

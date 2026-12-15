@@ -189,6 +189,7 @@ export function App() {
             </main>
           )}
         </div>
+        <p className="sign-in-note">{t("account.unifiedSignIn")}</p>
         <Footer
           status={status}
           busy={busy}

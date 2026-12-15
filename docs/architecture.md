@@ -77,16 +77,19 @@ failure. A default-browser launch failure keeps the copy action available.
 
 ### Antigravity switch sequence
 
-1. In **Preparing**, redeem the target account's refresh token and confirm its Google account ID.
+1. In **Preparing**, check the [active storage layout](antigravity-integration.md#signed-in-credential),
+   redeem the target account's refresh token and confirm its Google account ID.
    On `invalid_grant`, mark the target account `Reauth` and end the operation.
 2. Resolve the outgoing live identity and save its refresh token to `vault.rs` when it matches a
    saved account.
 3. **Closing**: request desktop exit and wait for the selected installation’s bundled processes.
    If they remain running after 8 s, ask the user to close the desktop app before changing credentials.
-4. **Writing**: write keychain and `~/.gemini/jetski-standalone-oauth-token`, read back and verify;
-   restore the previous credential and relaunch on failure.
-5. **Launching**: reopen Antigravity and confirm the saved sign-in still matches the target. Treat
-   failure to save AgyFlip’s local bookkeeping separately from the desktop launch.
+4. **Writing** rechecks the outgoing session after shutdown. A changed layout, writer or refresh
+   token aborts the write. Verify the selected store by reading it back. On failure, restore the
+   snapshot unless another client has already written a different valid unified credential.
+5. **Launching** reopens Antigravity. For unified sessions wait for the bundled language server
+   as well as the main process. Verify the stored identity against the target, including any
+   email and ID-token claims. A mismatch leaves the active account unconfirmed.
 
 ## Persistence
 

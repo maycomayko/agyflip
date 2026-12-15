@@ -6,6 +6,20 @@ All notable changes to AgyFlip are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-15
+
+### Fixed
+
+- Recognize Antigravity 2.40.1's unified personal sign-in and avoid reusing stale legacy
+  credentials after sign-out. If the shared session is missing, sign in once in the desktop app.
+- Check the saved account again after the desktop app and its background service start.
+  Report an unconfirmed switch if the account cannot be verified.
+
+### Changed
+
+- Show a note below the account list about shared sign-in with the CLI and IDE extensions.
+  Switching in the desktop app may change the account used by these clients.
+
 ## [0.4.3] - 2026-11-30
 
 ### Added

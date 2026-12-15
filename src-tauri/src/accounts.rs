@@ -110,10 +110,14 @@ pub async fn sync_live(orbit: &Arc<Orbit>) -> Result<()> {
     if !orbit.is_idle() {
         return Ok(());
     }
-    let Some(bundle) = tokio::task::spawn_blocking(live::read)
+    let install = orbit.install()?;
+    let session = tokio::task::spawn_blocking(move || live::read(&install))
         .await
-        .map_err(|err| Error::Invalid(err.to_string()))??
-    else {
+        .map_err(|err| Error::Invalid(err.to_string()))?
+        .inspect_err(|_| {
+            orbit.update(|state| state.identity_stale = state.active_id.is_some());
+        })?;
+    let Some(bundle) = session.bundle else {
         orbit.update(|state| {
             state.active_id = None;
             state.identity_stale = false;

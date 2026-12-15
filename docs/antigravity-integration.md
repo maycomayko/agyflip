@@ -6,27 +6,29 @@ internals live in [architecture.md](architecture.md); read-only verification com
 
 | Contract | Verified on | Owner module |
 |---|---|---|
-| Signed-in credential storage | 2.19.1–2.26.0, 2.32.2 and read-only on 2.35.2, macOS 27 | `antigravity/live.rs` |
-| Credential bundle format | 2.19.1–2.26.0, 2.32.2 and read-only on 2.35.2, macOS 27 | `antigravity/credential.rs` |
+| Signed-in credential storage | 2.19.1–2.26.0, 2.32.2 and read-only on 2.35.2 and 2.40.1, macOS 27 | `antigravity/live.rs` |
+| Credential bundle format | 2.19.1–2.26.0, 2.32.2 and read-only on 2.35.2 and 2.40.1, macOS 27 | `antigravity/credential.rs` |
 | OAuth client and scopes | 2.19.1–2.26.0, macOS 27 | `antigravity/oauth_client.rs`, `google/oauth.rs` |
-| Installed version in `app.asar` | 2.23.1–2.26.0, 2.32.2, 2.34.0 and 2.35.2, macOS 27 | `antigravity/version.rs` |
+| Installed version in `app.asar` | 2.23.1–2.26.0, 2.32.2, 2.34.0, 2.35.2 and 2.40.1, macOS 27 | `antigravity/version.rs` |
 | Quota and plan endpoints | 2.19.1–2.26.0, 2.32.2 and 2.34.0, macOS 27 | `google/cloudcode.rs` |
 | Processes holding the credential | 2.19.1–2.26.0, macOS 27 | `antigravity/process.rs` |
-| Windows equivalents | **not verified** | same modules |
+| Windows x64 | 2.40.1 installation discovery and version read. [Synthetic checks](status.md#installed-client-inspection-windows) cover process handling and isolated credential writes. Native sign-in remains **not verified**. | same modules |
 
 ## Signed-in credential
 
-Antigravity's Go language server stores the active credential with
-[go-keyring](https://github.com/zalando/go-keyring) under service `gemini`, account `antigravity`:
+Google documents [shared authentication](https://antigravity.google/docs/install/) across the
+desktop app, CLI and IDE extensions. AgyFlip uses the system credential store under service
+`gemini`. macOS Keychain values use `go-keyring-base64:<base64-json>`. The Windows adapter
+expects raw UTF-8 JSON at `gemini:<account>` (**not verified**).
 
-- **macOS**: generic password in the login keychain via `/usr/bin/security`, formatted as
-  `go-keyring-base64:<base64-json>`.
-- **Windows** (**not verified**): generic credential with target `gemini:antigravity` containing raw
-  UTF-8 JSON.
-
-The timeout fallback is raw JSON in `~/.gemini/jetski-standalone-oauth-token` (mode `0600`). It may
-be absent when the Keychain works. AgyFlip reads the keyring first. On a switch it writes and
-verifies both locations, restoring each previous value or absence if verification fails.
+- **Unified** uses account `antigravity-unified`. AgyFlip checks only the existence of
+  `~/.gemini/antigravity-unified-session` as a marker. It writes the system credential only.
+  The unified key or marker takes precedence. With neither present, AgyFlip also treats
+  version 2.40 and later as requiring native sign-in to avoid importing stale legacy data.
+  This version threshold is a compatibility precaution based on 2.40.1 observations.
+- **Legacy** uses account `antigravity`, with a fallback to raw JSON in
+  `~/.gemini/jetski-standalone-oauth-token` (mode `0600`). A switch writes and verifies both
+  copies and restores their previous contents or absence on failure.
 
 ## Credential bundle
 
@@ -43,7 +45,10 @@ verifies both locations, restoring each previous value or absence if verificatio
 }
 ```
 
-- `token` matches `golang.org/x/oauth2.Token`; `expiry` uses RFC 3339 with the local offset.
+- `token` matches `golang.org/x/oauth2.Token`. `expiry` uses RFC 3339 with the local offset.
+- Unified personal sign-ins observed on 2.40.1 include `unified: true` and a nonempty
+  `writer_id`. AgyFlip carries these two fields into the destination bundle. Native acceptance
+  of the reused writer ID still needs verification.
 - `auth_method` is `consumer` for personal Google accounts.
 - Desktop 2.35.2 stores `id_token_email` for the signed-in personal account. AgyFlip populates
   it from the verified destination profile before closing the app.
@@ -91,5 +96,4 @@ AgyFlip waits for the processes in the selected desktop installation before rewr
 - `Antigravity.app/Contents/MacOS/Antigravity` (Windows: `Antigravity.exe`)
 - Electron helpers and `Contents/Resources/bin/language_server` under the install root
 
-`~/Library/Application Support/Antigravity/app_storage.json` (`jetski.onboarding.lastLoginUsername`)
-is not modified.
+AgyFlip leaves onboarding preferences under the control of the desktop app.

@@ -1,6 +1,6 @@
 [package]
 name = "agyflip"
-version = "0.4.3"
+version = "0.4.4"
 description = "Menu bar / tray accounts and quotas for Antigravity"
 authors = ["OrbitSwitch contributors"]
 license = "MIT"

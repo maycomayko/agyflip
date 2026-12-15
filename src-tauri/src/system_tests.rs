@@ -9,17 +9,18 @@ use crate::antigravity::{live, oauth_client, process};
 use crate::google::{USER_AGENT, cloudcode};
 
 #[test]
-#[ignore = "needs a signed-in local Antigravity 2.35.2 installation"]
-fn reads_antigravity_2352_personal_credential_layout() {
+#[ignore = "needs a signed-in local Antigravity installation"]
+fn reads_personal_credential_layout() {
     let install = Install::locate().expect("Antigravity installation");
-    assert_eq!(install.version().expect("installed version"), "2.35.2");
-    let bundle = live::read()
-        .expect("read local sign-in")
-        .expect("signed in");
+    let version = install.version().expect("installed version");
+    let session = live::read(&install).expect("read local sign-in");
+    let bundle = session.bundle.as_ref().expect("signed in");
+    session.writer_id().expect("supported layout");
     assert_eq!(bundle.auth_method.as_deref(), Some("consumer"));
     assert!(
         bundle
             .id_token_email
+            .as_ref()
             .is_some_and(|email| !email.trim().is_empty()),
         "native credential has no account email"
     );
@@ -28,7 +29,7 @@ fn reads_antigravity_2352_personal_credential_layout() {
         !bundle.token.refresh_token.is_empty(),
         "empty refresh token"
     );
-    println!("Antigravity 2.35.2 local installation and consumer credential layout verified");
+    println!("Antigravity {version} local installation and consumer credential layout verified");
 }
 
 #[tokio::test]
@@ -54,7 +55,10 @@ async fn reads_installation_sign_in_and_quota() {
         .await
         .expect("OAuth client");
 
-    let bundle = live::read().unwrap().expect("Antigravity is signed in");
+    let bundle = live::read(&install)
+        .unwrap()
+        .bundle
+        .expect("Antigravity is signed in");
     bundle
         .profile(&http)
         .await
