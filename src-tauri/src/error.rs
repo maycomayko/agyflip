@@ -35,6 +35,8 @@ pub enum Error {
     NetworkConfiguration,
     #[error("Antigravity reopened, but the saved sign-in could not be confirmed")]
     SignInUnconfirmed,
+    #[error("sign in with a personal Google account in Antigravity before switching")]
+    SignInRequired,
     #[error("unexpected response from {endpoint}: HTTP {status}")]
     Http { endpoint: &'static str, status: u16 },
     #[error("credential store error: {0}")]
@@ -78,6 +80,7 @@ impl Error {
             Self::Network(_) => "network",
             Self::NetworkConfiguration => "network_configuration",
             Self::SignInUnconfirmed => "sign_in_unconfirmed",
+            Self::SignInRequired => "sign_in_required",
             Self::Http { .. } => "http",
             Self::SecretStore(_) => "secret_store",
             Self::ProcessStuck(_) => "process_stuck",

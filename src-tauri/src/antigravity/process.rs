@@ -135,6 +135,18 @@ pub fn is_app_running(install: Option<&Install>) -> bool {
     scan(install).iter().any(|p| p.kind == ProcessKind::App)
 }
 
+/// 主进程启动后，再等实际使用统一登录的后台服务就绪。
+pub async fn wait_for_language_server(install: &Install) -> bool {
+    wait_until(LAUNCH_TIMEOUT, || {
+        let processes = scan(Some(install));
+        processes.iter().any(|p| p.kind == ProcessKind::App)
+            && processes
+                .iter()
+                .any(|p| p.kind == ProcessKind::LanguageServer)
+    })
+    .await
+}
+
 /// Requests desktop exit; a stuck process aborts the switch before any write.
 pub async fn stop_all(install: Option<&Install>) -> Result<()> {
     let system = snapshot();

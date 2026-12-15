@@ -7,7 +7,7 @@ Antigravity subscriptions and view their coding quotas. See [design](docs/design
 - Detect the active Antigravity sign-in, and add another account through Google browser sign-in.
   Removing a saved account only removes it from AgyFlip.
 - Switch manually. Before closing Antigravity or its related processes, show a confirmation.
-  Verify the target, save the outgoing sign-in, write and read back both credential copies,
+  Verify the target, save the outgoing sign-in, write and read back the active credential store,
   and reopen the official desktop app.
 - Restore the prior credential copies if a write or readback fails. A rollback failure leaves the
   client closed. A launch failure after a verified write reports that the account changed.

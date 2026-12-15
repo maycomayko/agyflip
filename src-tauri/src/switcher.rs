@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use crate::antigravity::credential::Bundle;
+use crate::antigravity::install::Install;
 use crate::antigravity::{live, process};
 use crate::error::{Error, Result};
 use crate::google::oauth;
@@ -28,6 +29,8 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
     if orbit.state().registry.get(target_id).is_none() {
         return Err(Error::AccountNotFound);
     }
+    let session = live::read(&install)?;
+    let writer = session.writer_id()?;
     let refresh_token = vault::get(target_id)?.ok_or(Error::AccountNotFound)?;
     let http = orbit.http()?;
     let client = orbit.oauth_client().await?;
@@ -49,14 +52,17 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
     }
 
     let current_grant = grant.refresh_token.as_deref().unwrap_or(&refresh_token);
-    let bundle = Bundle::from_grant(&grant, current_grant, &target)?;
+    let mut bundle = Bundle::from_grant(&grant, current_grant, &target)?;
     if bundle
         .claims()
         .is_some_and(|claims| claims.sub != target_id)
     {
         return Err(Error::VerifyFailed);
     }
-    save_back(orbit, &http, live::read()?.as_ref()).await?;
+    if let Some(writer) = writer {
+        bundle.set_unified_writer(writer);
+    }
+    save_back(orbit, &http, session.bundle.as_ref()).await?;
     if current_grant != refresh_token {
         vault::set(target_id, current_grant)?;
     }
@@ -65,7 +71,7 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
     process::stop_all(Some(&install)).await?;
 
     orbit.set_operation(step(SwitchStep::Writing));
-    if let Err(err) = live::replace(&bundle) {
+    if let Err(err) = session.replace(&install, &bundle) {
         if !matches!(err, Error::RollbackFailed) {
             let _ = process::launch(&install).await;
         }
@@ -78,7 +84,9 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
         orbit.update(|state| state.identity_stale = state.active_id.is_some());
         return Err(err.after_switch());
     }
-    let Some(fingerprint) = verify_reopened_session(&http, &bundle, target_id).await else {
+    let Some(fingerprint) =
+        verify_reopened_session(&install, &session, &http, &bundle, target_id).await
+    else {
         orbit.update(|state| state.identity_stale = state.active_id.is_some());
         return Err(Error::SignInUnconfirmed);
     };
@@ -101,16 +109,50 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
 }
 
 async fn verify_reopened_session(
+    install: &Install,
+    previous: &live::Session,
     http: &reqwest::Client,
     target: &Bundle,
     target_id: &str,
 ) -> Option<String> {
-    let live = tokio::task::spawn_blocking(live::read).await.ok()?.ok()??;
+    if previous.is_unified() && !process::wait_for_language_server(install).await {
+        return None;
+    }
+    let install = install.clone();
+    let reopened = tokio::task::spawn_blocking(move || live::read(&install))
+        .await
+        .ok()?
+        .ok()?;
+    if !previous.same_layout(&reopened) {
+        return None;
+    }
+    reopened.writer_id().ok()?;
+    let live = reopened.bundle?;
+    verify_identity(http, &live, target, target_id).await
+}
+
+async fn verify_identity(
+    http: &reqwest::Client,
+    live: &Bundle,
+    target: &Bundle,
+    target_id: &str,
+) -> Option<String> {
+    if live
+        .id_token_email
+        .as_ref()
+        .zip(target.id_token_email.as_ref())
+        .is_some_and(|(actual, expected)| !actual.eq_ignore_ascii_case(expected))
+        || live.claims().is_some_and(|claims| claims.sub != target_id)
+    {
+        return None;
+    }
     let token = live.token.refresh_token.as_str();
     if token.is_empty() {
         return None;
     }
-    if token == target.token.refresh_token || live.profile(http).await.ok()?.id == target_id {
+    let same_grant =
+        token == target.token.refresh_token && live.token.access_token == target.token.access_token;
+    if same_grant || live.profile(http).await.ok()?.id == target_id {
         Some(registry::fingerprint(token))
     } else {
         None
@@ -151,4 +193,27 @@ pub async fn restart(orbit: &Arc<Orbit>) -> Result<()> {
     let result = process::launch(&install).await;
     orbit.refresh_status();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn matching_refresh_token_cannot_override_conflicting_identity() {
+        let target = Bundle::decode(r#"{"token":{"access_token":"","refresh_token":"test"},"id_token_email":"target@example.invalid"}"#).unwrap();
+        let http = reqwest::Client::new();
+        let mut stored = target.clone();
+        assert!(
+            verify_identity(&http, &stored, &target, "target")
+                .await
+                .is_some()
+        );
+        stored.id_token_email = Some("other@example.invalid".into());
+        assert!(
+            verify_identity(&http, &stored, &target, "target")
+                .await
+                .is_none()
+        );
+    }
 }

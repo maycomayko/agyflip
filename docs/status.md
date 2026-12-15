@@ -9,7 +9,7 @@ Update this page in the same PR whenever verification scope changes.
 |---|---|---|
 | Build target and CI configuration | Yes | Yes |
 | Installer | Native architecture `.app`, ad-hoc signed | NSIS `-setup.exe`, unsigned |
-| Verified on a real installation | Yes (macOS 27) | **Not verified** ([#3](https://github.com/shengyy/orbitswitch/issues/3)) |
+| Account switching verified with real accounts | Yes (macOS 27) | **Not verified** ([Windows checks](#installed-client-inspection-windows)) |
 
 **AgyFlip native sign-in adoption (macOS, Antigravity 2.35.2)**. On the first launch, the system-network request for Google profile data failed. After configuring AgyFlip's own loopback HTTP proxy and reopening it, the app matched the active Antigravity sign-in and saved one account in its own registry. The previous OrbitSwitch installation and registry passed a before-and-after hash check.
 
@@ -32,6 +32,13 @@ Update this page in the same PR whenever verification scope changes.
   and relaunch on Windows are not yet verified.
 
 ## Installed-client verification (macOS)
+
+- **Antigravity 2.40.1, macOS 27.2.1**. A read-only check located the app, main process,
+  helpers and language server. The legacy lookup returned no session. The unified Keychain
+  entry decoded and round-tripped in memory, and the session marker was empty. Isolated
+  tests cover switching both ways, concurrent changes and rollback. Actual switching,
+  plugin and conversation continuity, and live quota queries on this version remain
+  **not verified**.
 
 - **OrbitSwitch storage upgrade** (0.2.1 → 0.2.2, macOS 27):
   - Combined earlier and current data into 14 saved accounts across all three providers, copied
@@ -71,6 +78,16 @@ Update this page in the same PR whenever verification scope changes.
 
 ## Installed-client inspection (Windows)
 
+- **Antigravity Desktop 2.40.1, Windows x64**. AgyFlip located the installed desktop app and
+  read its version from `app.asar` while it was closed. An offline harness ran 21 checks in an
+  interactive Windows session. Two synthetic accounts switched both ways in an isolated
+  Windows Credential Manager entry. A corrupt write triggered rollback. The test removed
+  the entry and verified its absence.
+- Two launches of a test window exercised process detection, delayed helper startup and
+  shutdown. Both windows acknowledged `WM_CLOSE`. Background session 0 could not deliver
+  the same close request. Process disappearance alone can also mean the test timer expired.
+  The real desktop client was never launched in these checks. Native credential layout,
+  Google authorization and an end-to-end account switch remain **not verified** on Windows.
 - Antigravity Desktop 2.35.2 on Windows reached the sign-in screen. Its running executable
   path used the lowercase `%LOCALAPPDATA%\Programs\antigravity` directory. OrbitSwitch 0.4.1
   assumed the directory spelling `Antigravity` when comparing paths. Account switching remains

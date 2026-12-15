@@ -6,6 +6,7 @@ const en = {
   "quota.unavailable": "The provider did not report quota windows",
   "quota.free": "Quota details unavailable on Free",
   "account.lastKnown": "Last seen",
+  "account.unifiedSignIn": "The CLI and IDE extensions may switch accounts too.",
   "network.title": "Network settings",
   "network.route": "Connection",
   "network.system": "Use system network",
@@ -21,6 +22,8 @@ const en = {
     "Network settings could not be loaded. Open Network settings and choose a connection.",
   "error.sign_in_unconfirmed":
     "Antigravity opened, but AgyFlip could not verify the saved sign-in. Check the account in Antigravity.",
+  "error.sign_in_required":
+    "Sign in with a personal Google account in Antigravity, then try switching again.",
   "quota.stale": "Refresh failed · last data {time}",
   "quota.unknownReset": "Reset time not reported",
   "error.live_token_expired": "Open the official client to renew this active account, then refresh.",
@@ -87,8 +90,7 @@ const en = {
   "footer.stopTitle": "Quit {client} and related processes",
   "confirm.cancel": "Cancel",
   "confirm.switch.title": "Switch to {email}?",
-  "confirm.switch.body":
-    "{client} will close. Running desktop agent tasks will stop. AgyFlip will apply this account and reopen the desktop app.",
+  "confirm.switch.body": "{client} will restart and interrupt running desktop tasks.",
   "confirm.switch.action": "Switch & Restart",
   "confirm.processes": "Closes: {list}",
   "confirm.remove.title": "Remove {email}?",
@@ -157,6 +159,7 @@ const zh: Record<Key, string> = {
   "quota.unavailable": "服务商未返回额度窗口",
   "quota.free": "Free 账号暂无额度明细",
   "account.lastKnown": "上次确认",
+  "account.unifiedSignIn": "统一登录时，CLI 和 IDE 扩展也可能同步切换账号。",
   "network.title": "网络设置",
   "network.route": "连接方式",
   "network.system": "跟随系统网络",
@@ -171,6 +174,7 @@ const zh: Record<Key, string> = {
   "error.network_configuration": "无法读取网络设置。请打开「网络设置」并重新选择连接方式。",
   "error.sign_in_unconfirmed":
     "Antigravity 已打开，但暂时无法确认已保存的登录。请在 Antigravity 中核对账号。",
+  "error.sign_in_required": "请先在 Antigravity 桌面端登录个人 Google 账号，再重试切换。",
   "quota.stale": "刷新失败 · 数据来自{time}",
   "quota.unknownReset": "服务商未返回重置时间",
   "error.live_token_expired": "请打开官方客户端更新当前账号的登录信息，再刷新额度。",
@@ -235,8 +239,7 @@ const zh: Record<Key, string> = {
   "footer.stopTitle": "结束 {client} 及相关进程",
   "confirm.cancel": "取消",
   "confirm.switch.title": "切换到 {email}？",
-  "confirm.switch.body":
-    "{client} 桌面端会关闭，正在运行的桌面任务会中断。AgyFlip 会应用新账号并重新打开桌面端。",
+  "confirm.switch.body": "{client} 桌面端将重启，正在运行的桌面任务会中断。",
   "confirm.switch.action": "切换并重启",
   "confirm.processes": "将结束：{list}",
   "confirm.remove.title": "移除 {email}？",

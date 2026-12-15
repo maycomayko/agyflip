@@ -41,3 +41,13 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
+
+.sign-in-note {
+  flex: none;
+  margin: 0 12px 8px;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 15px;
+  text-align: center;
+  text-wrap: balance;
+}
