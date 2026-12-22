@@ -22,6 +22,8 @@ const en = {
     "Network settings could not be loaded. Open Network settings and choose a connection.",
   "error.sign_in_unconfirmed":
     "Antigravity opened, but AgyFlip could not verify the saved sign-in. Check the account in Antigravity.",
+  "error.credential_conflict":
+    "AgyFlip can’t confirm which sign-in is active. Check your account in Antigravity and sign in again if needed.",
   "error.sign_in_required":
     "Sign in with a personal Google account in Antigravity, then try switching again.",
   "quota.stale": "Refresh failed · last data {time}",
@@ -174,6 +176,7 @@ const zh: Record<Key, string> = {
   "error.network_configuration": "无法读取网络设置。请打开「网络设置」并重新选择连接方式。",
   "error.sign_in_unconfirmed":
     "Antigravity 已打开，但暂时无法确认已保存的登录。请在 Antigravity 中核对账号。",
+  "error.credential_conflict": "登录凭据不一致或无法确认。请在 Antigravity 中核对账号，必要时重新登录。",
   "error.sign_in_required": "请先在 Antigravity 桌面端登录个人 Google 账号，再重试切换。",
   "quota.stale": "刷新失败 · 数据来自{time}",
   "quota.unknownReset": "服务商未返回重置时间",

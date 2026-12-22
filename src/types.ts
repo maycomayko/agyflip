@@ -98,6 +98,7 @@ export interface BackendError {
 export interface ClientStatus {
   activeId: string | null;
   identityStale: boolean;
+  storageConflict: boolean;
   installed: boolean;
   running: boolean;
 }

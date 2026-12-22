@@ -189,6 +189,11 @@ export function App() {
             </main>
           )}
         </div>
+        {status.storageConflict && (
+          <p className="sign-in-note" role="alert">
+            {t("error.credential_conflict")}
+          </p>
+        )}
         <p className="sign-in-note">{t("account.unifiedSignIn")}</p>
         <Footer
           status={status}

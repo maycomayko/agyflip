@@ -6,6 +6,15 @@ All notable changes to AgyFlip are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-22
+
+### Fixed
+
+- Recognize an existing Antigravity unified sign-in file and update it on a confirmed switch.
+  Keyring-only installations keep their existing storage. No account migration is required.
+- Stop before closing the desktop app if the saved sign-ins disagree. Recheck all selected
+  copies after startup and show an unconfirmed account if verification fails.
+
 ## [0.4.4] - 2026-12-15
 
 ### Fixed

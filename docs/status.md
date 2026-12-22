@@ -95,6 +95,13 @@ Update this page in the same PR whenever verification scope changes.
 
 ## Synthetic and loopback verification
 
+- **Unified sign-in storage**. Isolated tests use fictional accounts, temporary files and
+  a simulated keyring. They cover keyring-only, file-only and mirrored sessions, timeout
+  hints, conflicting credentials, concurrent changes, rollback and startup checks.
+  The Windows x64 storage modules passed an isolated cross-target type check. File-based
+  switching with the native desktop app, including 2.42.0, remains **not verified** on
+  both platforms.
+
 - **Antigravity quota**: the loopback check uses the current installed hub identity. Synthetic
   cases cover reset times, distinguishing empty groups from exhausted windows, and preserving
   additional reported groups outside account rankings.

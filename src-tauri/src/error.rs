@@ -37,6 +37,8 @@ pub enum Error {
     SignInUnconfirmed,
     #[error("sign in with a personal Google account in Antigravity before switching")]
     SignInRequired,
+    #[error("cannot establish a consistent Antigravity sign-in across credential stores")]
+    CredentialConflict,
     #[error("unexpected response from {endpoint}: HTTP {status}")]
     Http { endpoint: &'static str, status: u16 },
     #[error("credential store error: {0}")]
@@ -80,6 +82,7 @@ impl Error {
             Self::Network(_) => "network",
             Self::NetworkConfiguration => "network_configuration",
             Self::SignInUnconfirmed => "sign_in_unconfirmed",
+            Self::CredentialConflict => "credential_conflict",
             Self::SignInRequired => "sign_in_required",
             Self::Http { .. } => "http",
             Self::SecretStore(_) => "secret_store",

@@ -8,6 +8,7 @@ A lightweight menu bar and tray app for switching between your Google accounts i
 
 - **Switch accounts.** AgyFlip detects the current sign-in. Add a second account in your browser, then select it to switch and reopen the desktop app.
   For unified sign-in, first sign in with a personal Google account in the desktop app. Local CLI and IDE extensions may switch accounts too.
+  If the saved sign-ins disagree, check the account in Antigravity and sign in again if needed.
 - **Optional plans and quota.** Off by default. **⋯ → Show plans and quota** explains the account risk and asks for confirmation before it starts checking via internal Google APIs.
 - **Set the network route.** In **⋯ → Network settings**, use system networking or a local HTTP proxy. Test the connection before saving.
 - **Check for updates.** Choose **⋯ → Check for Updates…** to check GitHub Releases and install a signed update. You can [keep OrbitSwitch installed alongside AgyFlip](docs/release.md#running-alongside-orbitswitch).

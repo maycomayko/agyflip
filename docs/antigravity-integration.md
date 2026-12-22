@@ -21,11 +21,20 @@ desktop app, CLI and IDE extensions. AgyFlip uses the system credential store un
 `gemini`. macOS Keychain values use `go-keyring-base64:<base64-json>`. The Windows adapter
 expects raw UTF-8 JSON at `gemini:<account>` (**not verified**).
 
-- **Unified** uses account `antigravity-unified`. AgyFlip checks only the existence of
-  `~/.gemini/antigravity-unified-session` as a marker. It writes the system credential only.
-  The unified key or marker takes precedence. With neither present, AgyFlip also treats
-  version 2.40 and later as requiring native sign-in to avoid importing stale legacy data.
-  This version threshold is a compatibility precaution based on 2.40.1 observations.
+- **Unified** uses account `antigravity-unified` and may also have a raw JSON file at
+  `~/.gemini/jetski-standalone-oauth-token-unified`. AgyFlip requires the native
+  `~/.gemini/antigravity-unified-session` marker before accepting the file. It leaves
+  markers untouched and updates only existing stores. A missing keyring entry permits
+  file-only operation. A keyring read error stops the switch.
+  - When both copies exist, the writer ID and refresh token must match. Account IDs and
+    emails must agree where present. Access tokens can differ after a refresh.
+  - AgyFlip treats a `~/.gemini/cache/antigravity-keyring-unavailable` marker modified
+    within the last hour as a hint to prefer the file. If only a keyring entry is present
+    with that hint, it pauses switching. The marker alone cannot establish a session.
+  - The unified key or session marker takes precedence over legacy credentials. With neither
+    present, AgyFlip requires native sign-in on 2.40 and later to avoid adopting a stale
+    legacy account. This version threshold is a precaution based on 2.40.1 observations.
+    Native file selection and file-based switching remain **not verified**.
 - **Legacy** uses account `antigravity`, with a fallback to raw JSON in
   `~/.gemini/jetski-standalone-oauth-token` (mode `0600`). A switch writes and verifies both
   copies and restores their previous contents or absence on failure.
