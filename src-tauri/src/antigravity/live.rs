@@ -1,32 +1,35 @@
-//! The credential Antigravity is currently signed in with.
-//!
-//! 统一登录只读写系统凭据。旧版登录还会在磁盘上维护一份备用凭据。
+//! 识别桌面端当前使用的登录存储。统一登录只更新已存在的凭据副本。
 
-use std::fs;
-use std::io::Write;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
-use crate::antigravity::credential::{Bundle, CONSUMER_AUTH_METHOD};
-use crate::antigravity::install::Install;
+use super::credential::{Bundle, CONSUMER_AUTH_METHOD};
+use super::credential_file;
+use super::install::Install;
 use crate::error::{Error, Result};
-use crate::secret_store;
-use crate::transaction;
+use crate::{secret_store, transaction};
 
 const SERVICE: &str = "gemini";
 const LEGACY: &str = "antigravity";
 const UNIFIED: &str = "antigravity-unified";
 const MARKER: &str = "antigravity-unified-session";
 const FALLBACK: &str = "jetski-standalone-oauth-token";
+const UNIFIED_FILE: &str = "jetski-standalone-oauth-token-unified";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Layout {
     Legacy,
-    Unified { marker: bool },
+    Unified {
+        marker: bool,
+        keyring: bool,
+        file: bool,
+    },
 }
 
 pub struct Session {
     layout: Layout,
     pub bundle: Option<Bundle>,
+    secondary: Option<Bundle>,
 }
 
 fn gemini_dir() -> Result<PathBuf> {
@@ -48,26 +51,73 @@ fn read_from(
     version: impl FnOnce() -> Result<String>,
     get: impl Fn(&str) -> Result<Option<String>>,
 ) -> Result<Session> {
-    let (layout, keyring) = select_keyring(dir, version, get)?;
-    let raw = match (layout, keyring) {
-        (Layout::Legacy, None) => read_fallback(&dir.join(FALLBACK))?,
-        (_, keyring) => keyring,
-    };
-    Session::decode(layout, raw.as_deref())
+    snapshot(dir, version, get).map(|(session, _)| session)
 }
 
-fn select_keyring(
+fn snapshot(
     dir: &Path,
     version: impl FnOnce() -> Result<String>,
     get: impl Fn(&str) -> Result<Option<String>>,
-) -> Result<(Layout, Option<String>)> {
-    let marker = dir.join(MARKER).try_exists()?;
-    let unified = get(UNIFIED)?;
-    // 统一登录退出后标记也可能消失。2.40 系列上避免重新采纳残留的旧账号。
-    if unified.is_some() || marker || requires_unified(&version()?)? {
-        return Ok((Layout::Unified { marker }, unified));
+) -> Result<(Session, CredentialCopies)> {
+    let marker = credential_file::marker(dir, MARKER)?;
+    let keyring = get(UNIFIED)?;
+    if !marker && keyring.is_none() && !requires_unified(&version()?)? {
+        let copies = CredentialCopies::read(&dir.join(FALLBACK), get(LEGACY)?)?;
+        let raw = copies.keyring.as_deref().or(copies.fallback.as_deref());
+        return Ok((
+            Session {
+                layout: Layout::Legacy,
+                bundle: raw.map(Bundle::decode).transpose()?,
+                secondary: None,
+            },
+            copies,
+        ));
     }
-    Ok((Layout::Legacy, get(LEGACY)?))
+    let copies = CredentialCopies::read(&dir.join(UNIFIED_FILE), keyring)?;
+    // 退出统一登录后可能留下旧文件。没有客户端建立的标记时不能据此恢复登录。
+    if !marker && copies.fallback.is_some() {
+        return Err(Error::CredentialConflict);
+    }
+    let prefer_file = credential_file::recent_timeout(dir)?;
+    if prefer_file && copies.fallback.is_none() && copies.keyring.is_some() {
+        return Err(Error::CredentialConflict);
+    }
+    let layout = Layout::Unified {
+        marker,
+        keyring: copies.keyring.is_some(),
+        file: copies.fallback.is_some(),
+    };
+    let decode = |raw: &str| Bundle::decode(raw).map_err(|_| Error::CredentialConflict);
+    let mut bundle = copies.keyring.as_deref().map(decode).transpose()?;
+    // 文件只能是原始 JSON。钥匙串的封装格式在这里不能作为有效登录。
+    let mut secondary = copies
+        .fallback
+        .as_deref()
+        .map(serde_json::from_str::<Bundle>)
+        .transpose()
+        .map_err(|_| Error::CredentialConflict)?;
+    if bundle.is_none() || prefer_file {
+        std::mem::swap(&mut bundle, &mut secondary);
+    }
+    let session = Session {
+        layout,
+        bundle,
+        secondary,
+    };
+    if let Some(current) = &session.bundle {
+        if let Some(other) = &session.secondary {
+            if !same_grant(current, other)
+                || !matches!((writer(current), writer(other)), (Ok(a), Ok(b)) if a == b)
+            {
+                return Err(Error::CredentialConflict);
+            }
+        } else if copies.fallback.is_some() {
+            writer(current).map_err(|_| Error::CredentialConflict)?;
+        } else {
+            writer(current)?;
+        }
+    }
+    Ok((session, copies))
 }
 
 fn requires_unified(version: &str) -> Result<bool> {
@@ -81,12 +131,41 @@ fn requires_unified(version: &str) -> Result<bool> {
     Ok((number()?, number()?) >= (2, 40))
 }
 
-fn read_fallback(path: &Path) -> Result<Option<String>> {
-    match fs::read_to_string(path) {
-        Ok(raw) => Ok(Some(raw)),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err.into()),
+fn writer(bundle: &Bundle) -> Result<&str> {
+    if bundle.auth_method.as_deref() != Some(CONSUMER_AUTH_METHOD)
+        || bundle.extra.get("unified").and_then(|v| v.as_bool()) != Some(true)
+        || bundle.token.access_token.trim().is_empty()
+        || bundle.token.refresh_token.trim().is_empty()
+    {
+        return Err(Error::SignInRequired);
     }
+    bundle
+        .extra
+        .get("writer_id")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .ok_or(Error::SignInRequired)
+}
+
+/// 允许同一授权的访问令牌在后台刷新，不能靠相同的显示名或邮箱判定授权一致。
+fn same_grant(a: &Bundle, b: &Bundle) -> bool {
+    let left = a.claims();
+    let right = b.claims();
+    let emails = [
+        a.id_token_email.as_deref(),
+        b.id_token_email.as_deref(),
+        left.as_ref().and_then(|c| c.email.as_deref()),
+        right.as_ref().and_then(|c| c.email.as_deref()),
+    ];
+    let mut present = emails.into_iter().flatten();
+    a.token.refresh_token == b.token.refresh_token
+        && present
+            .next()
+            .is_none_or(|first| present.all(|email| first.eq_ignore_ascii_case(email)))
+        && left
+            .as_ref()
+            .zip(right.as_ref())
+            .is_none_or(|(x, y)| x.sub == y.sub)
 }
 
 #[derive(PartialEq, Eq)]
@@ -96,77 +175,45 @@ struct CredentialCopies {
 }
 
 impl CredentialCopies {
-    fn read(path: Option<&Path>, keyring: Option<String>) -> Result<Self> {
+    fn read(path: &Path, keyring: Option<String>) -> Result<Self> {
         Ok(Self {
             keyring,
-            fallback: path.map(read_fallback).transpose()?.flatten(),
+            fallback: credential_file::read(path)?,
         })
-    }
-
-    fn write_fallback(&self, path: &Path) -> Result<()> {
-        match &self.fallback {
-            Some(value) => write_private_file(path, value.as_bytes()),
-            None => match fs::remove_file(path) {
-                Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
-                _ => Ok(()),
-            },
-        }
-    }
-
-    fn verify(
-        &self,
-        path: Option<&Path>,
-        read_keyring: &impl Fn() -> Result<Option<String>>,
-    ) -> Result<()> {
-        if &Self::read(path, read_keyring()?)? == self {
-            Ok(())
-        } else {
-            Err(Error::VerifyFailed)
-        }
     }
 }
 
 impl Session {
-    fn decode(layout: Layout, raw: Option<&str>) -> Result<Self> {
-        let session = Self {
-            layout,
-            bundle: raw.map(Bundle::decode).transpose()?,
-        };
-        if session.is_unified() && session.bundle.is_some() {
-            session.writer_id()?;
-        }
-        Ok(session)
-    }
-
     pub fn is_unified(&self) -> bool {
         matches!(self.layout, Layout::Unified { .. })
     }
 
-    /// 首次统一登录由客户端建立，缺少元数据时在关停桌面端前报错。
     pub fn writer_id(&self) -> Result<Option<&str>> {
         if !self.is_unified() {
             return Ok(None);
         }
-        let current = self.bundle.as_ref().ok_or(Error::SignInRequired)?;
-        if current.auth_method.as_deref() != Some(CONSUMER_AUTH_METHOD)
-            || current.extra.get("unified").and_then(|v| v.as_bool()) != Some(true)
-        {
-            return Err(Error::SignInRequired);
-        }
-        let writer = current
-            .extra
-            .get("writer_id")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.trim().is_empty())
-            .ok_or(Error::SignInRequired)?;
-        Ok(Some(writer))
+        writer(self.bundle.as_ref().ok_or(Error::SignInRequired)?).map(Some)
     }
 
     pub fn same_layout(&self, other: &Self) -> bool {
         self.layout == other.layout
     }
 
-    /// 仅在 Antigravity 完全退出后调用。统一登录可能被其他客户端同时修改。
+    pub fn same_sign_in(&self, other: &Self) -> Result<bool> {
+        Ok(self.same_layout(other)
+            && self.writer_id()? == other.writer_id()?
+            && self.bundle.is_some() == other.bundle.is_some()
+            && self
+                .credentials()
+                .zip(other.credentials())
+                .all(|(a, b)| same_grant(a, b)))
+    }
+
+    pub fn credentials(&self) -> impl Iterator<Item = &Bundle> {
+        self.bundle.iter().chain(&self.secondary)
+    }
+
+    /// 仅在 Antigravity 完全退出后调用。其他客户端可能同时修改统一登录。
     pub fn replace(&self, install: &Install, target: &Bundle) -> Result<()> {
         self.replace_in(
             &gemini_dir()?,
@@ -188,328 +235,111 @@ impl Session {
         get: impl Fn(&str) -> Result<Option<String>>,
         set: impl Fn(&str, Option<&str>) -> Result<()>,
     ) -> Result<()> {
-        let (layout, keyring) = select_keyring(dir, version, &get)?;
-        if layout != self.layout {
+        let (current, previous) = snapshot(dir, version, &get)?;
+        if !self.same_sign_in(&current)? {
             return Err(Error::VerifyFailed);
         }
-        let (account, path) = match layout {
-            Layout::Legacy => (LEGACY, Some(dir.join(FALLBACK))),
-            Layout::Unified { .. } => (UNIFIED, None),
+        let (account, path, keyring, file) = match self.layout {
+            Layout::Legacy => (LEGACY, dir.join(FALLBACK), true, true),
+            Layout::Unified { keyring, file, .. } => {
+                if Some(writer(target)?) != self.writer_id()? {
+                    return Err(Error::VerifyFailed);
+                }
+                (UNIFIED, dir.join(UNIFIED_FILE), keyring, file)
+            }
         };
-        let previous = CredentialCopies::read(path.as_deref(), keyring)?;
-        let current = Session::decode(
-            layout,
-            previous.keyring.as_deref().or(previous.fallback.as_deref()),
-        )?;
-        if self.writer_id()? != current.writer_id()?
-            || self.bundle.as_ref().map(|b| &b.token.refresh_token)
-                != current.bundle.as_ref().map(|b| &b.token.refresh_token)
-        {
-            return Err(Error::VerifyFailed);
-        }
         let copies = CredentialCopies {
-            keyring: Some(target.to_keyring_value()?),
-            fallback: path.as_ref().map(|_| target.to_json()).transpose()?,
+            keyring: keyring.then(|| target.to_keyring_value()).transpose()?,
+            fallback: file.then(|| target.to_json()).transpose()?,
         };
         replace_copies(
-            path.as_deref(),
+            &path,
             &previous,
             &copies,
             || get(account),
             |value| set(account, value),
+            || {
+                if let Layout::Unified { marker, .. } = self.layout
+                    && (credential_file::marker(dir, MARKER)? != marker
+                        || (!file && credential_file::recent_timeout(dir)?))
+                {
+                    return Err(Error::VerifyFailed);
+                }
+                Ok(())
+            },
         )
     }
 }
 
+/// 每次提交和回滚都比较写入前后的原始内容。未写过的位置只能检查，不能覆盖。
 fn replace_copies(
-    path: Option<&Path>,
+    path: &Path,
     previous: &CredentialCopies,
     target: &CredentialCopies,
     read_keyring: impl Fn() -> Result<Option<String>>,
     write_keyring: impl Fn(Option<&str>) -> Result<()>,
+    check_layout: impl Fn() -> Result<()>,
 ) -> Result<()> {
+    let keyring_attempted = Cell::new(false);
+    let file_written = Cell::new(false);
     transaction::apply(
         || {
-            write_keyring(target.keyring.as_deref())?;
-            if let Some(path) = path {
-                target.write_fallback(path)?;
+            check_layout()?;
+            if CredentialCopies::read(path, read_keyring()?)? != *previous {
+                return Err(Error::VerifyFailed);
             }
-            target.verify(path, &read_keyring)
+            if let Some(value) = &target.keyring {
+                keyring_attempted.set(true);
+                write_keyring(Some(value))?;
+            }
+            if let Some(value) = &target.fallback {
+                credential_file::replace(path, previous.fallback.as_deref(), Some(value))?;
+                file_written.set(true);
+            }
+            if CredentialCopies::read(path, read_keyring()?)? != *target {
+                return Err(Error::VerifyFailed);
+            }
+            check_layout()
         },
         || {
-            // 其他客户端可能在写入与读回之间完成了登录。保留它写入的有效会话。
-            if path.is_none() {
+            // 各自恢复，任一失败仍尝试另一份。保留并发登录和其他客户端创建的文件。
+            let file = if file_written.get() {
+                credential_file::replace(
+                    path,
+                    target.fallback.as_deref(),
+                    previous.fallback.as_deref(),
+                )
+                .and_then(|_| {
+                    if credential_file::read(path)? != previous.fallback {
+                        return Err(Error::VerifyFailed);
+                    }
+                    Ok(())
+                })
+            } else {
+                Ok(())
+            };
+            if keyring_attempted.get() {
                 let observed = read_keyring()?;
-                if observed == previous.keyring {
-                    return Ok(());
-                }
-                if observed != target.keyring
-                    && observed
-                        .as_deref()
-                        .is_some_and(|raw| Bundle::decode(raw).is_ok())
-                {
-                    log::warn!("Another client changed the unified sign-in during verification");
-                    return Ok(());
+                if observed != previous.keyring {
+                    if observed != target.keyring
+                        && observed
+                            .as_deref()
+                            .is_none_or(|raw| Bundle::decode(raw).is_ok())
+                    {
+                        log::warn!("Another client changed the sign-in during verification");
+                    } else {
+                        write_keyring(previous.keyring.as_deref())?;
+                        if read_keyring()? != previous.keyring {
+                            return Err(Error::VerifyFailed);
+                        }
+                    }
                 }
             }
-            log::warn!("Antigravity credential switch failed; restoring the previous copies");
-            // 尽力恢复两份凭据，即使其中一个位置失败。
-            let keyring = write_keyring(previous.keyring.as_deref());
-            let fallback = path.map(|path| previous.write_fallback(path)).transpose();
-            keyring.and(fallback)?;
-            previous.verify(path, &read_keyring)
+            file
         },
     )
 }
 
-/// 原子替换文件，临时文件只允许当前用户访问。
-fn write_private_file(path: &Path, contents: &[u8]) -> Result<()> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| Error::Invalid("credential path has no parent".into()))?;
-    fs::create_dir_all(dir)?;
-    let mut nonce = [0; 8];
-    getrandom::fill(&mut nonce).map_err(|err| Error::Invalid(err.to_string()))?;
-    let tmp = dir.join(format!(
-        ".orbitswitch-{:016x}.tmp",
-        u64::from_ne_bytes(nonce)
-    ));
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&tmp)?;
-    let result = (|| -> std::io::Result<()> {
-        file.write_all(contents)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&tmp, path)
-    })();
-    result.inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })?;
-    Ok(())
-}
-
 #[cfg(test)]
-mod tests {
-    use std::cell::RefCell;
-
-    use super::*;
-
-    fn account(name: &str) -> Bundle {
-        Bundle::decode(
-            &serde_json::json!({
-                "auth_method": "consumer",
-                "id_token_email": format!("{name}@example.invalid"),
-                "token": {"access_token": name, "refresh_token": format!("refresh-{name}")}
-            })
-            .to_string(),
-        )
-        .unwrap()
-    }
-
-    fn unified(name: &str) -> String {
-        let mut bundle = account(name);
-        bundle.set_unified_writer("test-writer");
-        bundle.extra.insert("private_field".into(), name.into());
-        bundle.to_keyring_value().unwrap()
-    }
-
-    fn version() -> Result<String> {
-        Ok("2.40.1".into())
-    }
-
-    #[test]
-    fn unified_switches_both_ways_and_leaves_files_alone() {
-        let dir = tempfile::tempdir().unwrap();
-        let marker = dir.path().join(MARKER);
-        let fallback = dir.path().join(FALLBACK);
-        fs::write(&fallback, "legacy data").unwrap();
-        fs::write(&marker, []).unwrap();
-        let keyring = RefCell::new(unified("first"));
-        let get = |key: &str| {
-            assert_eq!(key, UNIFIED);
-            Ok(Some(keyring.borrow().clone()))
-        };
-        for name in ["second", "first"] {
-            let session = read_from(dir.path(), version, get).unwrap();
-            let mut target = account(name);
-            target.set_unified_writer(session.writer_id().unwrap().unwrap());
-            session
-                .replace_in(dir.path(), version, &target, get, |key, value| {
-                    assert_eq!(key, UNIFIED);
-                    *keyring.borrow_mut() = value.unwrap().into();
-                    Ok(())
-                })
-                .unwrap();
-            let reopened = read_from(dir.path(), version, get).unwrap();
-            assert!(session.same_layout(&reopened));
-            assert_eq!(reopened.writer_id().unwrap(), Some("test-writer"));
-            let saved = reopened.bundle.unwrap();
-            assert_eq!(saved.token.refresh_token, target.token.refresh_token);
-            assert!(!saved.extra.contains_key("private_field"));
-            assert_eq!(fs::metadata(&marker).unwrap().len(), 0);
-            assert_eq!(fs::read_to_string(&fallback).unwrap(), "legacy data");
-        }
-    }
-
-    #[test]
-    fn incomplete_unified_session_never_adopts_stale_legacy_sign_in() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(FALLBACK), account("old").to_json().unwrap()).unwrap();
-        for version in ["2.40.1", "2.100.0", "3.0.0", "2.35.2"] {
-            if version == "2.35.2" {
-                fs::write(dir.path().join(MARKER), []).unwrap();
-            }
-            let session = read_from(
-                dir.path(),
-                || Ok(version.into()),
-                |key| {
-                    assert_eq!(key, UNIFIED);
-                    Ok(None)
-                },
-            )
-            .unwrap();
-            assert!(session.bundle.is_none());
-            assert!(matches!(session.writer_id(), Err(Error::SignInRequired)));
-        }
-        assert!(read_from(dir.path(), version, |_| Ok(Some("bad json".into()))).is_err());
-        let mut incomplete = account("missing");
-        incomplete.extra.insert("unified".into(), true.into());
-        let session = read_from(dir.path(), version, |_| Ok(Some(incomplete.to_json()?)));
-        assert!(matches!(session, Err(Error::SignInRequired)));
-    }
-
-    #[test]
-    fn competing_sign_in_or_marker_change_aborts_before_writing() {
-        let dir = tempfile::tempdir().unwrap();
-        let session = read_from(dir.path(), version, |_| Ok(Some(unified("first")))).unwrap();
-        let mut target = account("second");
-        target.set_unified_writer("test-writer");
-        for name in ["third", "first"] {
-            if name == "first" {
-                fs::write(dir.path().join(MARKER), []).unwrap();
-            }
-            let result = session.replace_in(
-                dir.path(),
-                version,
-                &target,
-                |_| Ok(Some(unified(name))),
-                |_, _| panic!("concurrent sign-in must survive"),
-            );
-            assert!(matches!(result, Err(Error::VerifyFailed)));
-        }
-    }
-
-    #[test]
-    fn rollback_preserves_a_concurrent_valid_unified_login() {
-        let previous = CredentialCopies {
-            keyring: Some(unified("first")),
-            fallback: None,
-        };
-        let target = CredentialCopies {
-            keyring: Some(unified("second")),
-            fallback: None,
-        };
-        let writes = std::cell::Cell::new(0);
-        let result = replace_copies(
-            None,
-            &previous,
-            &target,
-            || Ok(Some(unified("third"))),
-            |_| {
-                writes.set(writes.get() + 1);
-                Ok(())
-            },
-        );
-        assert!(matches!(result, Err(Error::VerifyFailed)));
-        assert_eq!(writes.get(), 1);
-    }
-
-    #[test]
-    fn unified_readback_failure_restores_only_the_original_keyring_entry() {
-        let dir = tempfile::tempdir().unwrap();
-        let original = unified("first");
-        let keyring = RefCell::new(original.clone());
-        let get = |_: &str| Ok(Some(keyring.borrow().clone()));
-        let session = read_from(dir.path(), version, get).unwrap();
-        let mut target = account("second");
-        target.set_unified_writer("test-writer");
-        let result = session.replace_in(dir.path(), version, &target, get, |key, value| {
-            assert_eq!(key, UNIFIED);
-            *keyring.borrow_mut() = if value == Some(&original) {
-                original.clone()
-            } else {
-                "truncated".into()
-            };
-            Ok(())
-        });
-        assert!(matches!(result, Err(Error::VerifyFailed)));
-        assert_eq!(*keyring.borrow(), original);
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
-    }
-
-    #[test]
-    fn legacy_fallback_login_still_switches_both_copies() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FALLBACK);
-        fs::write(&path, account("first").to_json().unwrap()).unwrap();
-        let keyring = RefCell::new(None::<String>);
-        let get = |key: &str| {
-            Ok(if key == LEGACY {
-                keyring.borrow().clone()
-            } else {
-                None
-            })
-        };
-        let old_version = || Ok("2.35.2".into());
-        let session = read_from(dir.path(), old_version, get).unwrap();
-        assert_eq!(session.writer_id().unwrap(), None);
-        assert_eq!(session.bundle.as_ref().unwrap().token.access_token, "first");
-        let target = account("second");
-        session
-            .replace_in(dir.path(), old_version, &target, get, |key, value| {
-                assert_eq!(key, LEGACY);
-                *keyring.borrow_mut() = value.map(str::to_owned);
-                Ok(())
-            })
-            .unwrap();
-        assert_eq!(fs::read_to_string(path).unwrap(), target.to_json().unwrap());
-        assert_eq!(*keyring.borrow(), Some(target.to_keyring_value().unwrap()));
-        assert!(!dir.path().join(MARKER).exists());
-    }
-
-    #[test]
-    fn failed_readback_restores_keyring_and_original_fallback_state() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("credential");
-        for original in [None, Some("original file\n")] {
-            let keyring = RefCell::new(Some("original keyring".to_owned()));
-            let read = || Ok(keyring.borrow().clone());
-            if let Some(raw) = original {
-                fs::write(&path, raw).unwrap();
-            }
-            let target = CredentialCopies {
-                keyring: Some("target keyring".into()),
-                fallback: Some("target file".into()),
-            };
-            let previous = CredentialCopies::read(Some(&path), read().unwrap()).unwrap();
-            let result = replace_copies(Some(&path), &previous, &target, read, |raw| {
-                let raw = raw.map(|value| {
-                    if value == "target keyring" {
-                        "wrong readback"
-                    } else {
-                        value
-                    }
-                    .to_owned()
-                });
-                *keyring.borrow_mut() = raw;
-                Ok(())
-            });
-            assert!(matches!(result, Err(Error::VerifyFailed)));
-            assert_eq!(keyring.borrow().as_deref(), Some("original keyring"));
-            assert_eq!(read_fallback(&path).unwrap().as_deref(), original);
-        }
-    }
-}
+#[path = "live_tests.rs"]
+mod tests;

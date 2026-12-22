@@ -39,12 +39,20 @@ pub struct Inner {
     pub quotas: HashMap<String, QuotaState>,
     pub active_id: Option<String>,
     pub identity_stale: bool,
+    pub storage_conflict: bool,
     pub operation: Operation,
     pub refreshing: bool,
     pub refreshed_at: Option<DateTime<Utc>>,
     pub install: Option<Install>,
     pub running: bool,
     pub pending_update: Option<tauri_plugin_updater::Update>,
+}
+
+impl Inner {
+    pub fn sign_in_error(&mut self, err: &Error) {
+        self.identity_stale = self.active_id.is_some();
+        self.storage_conflict = matches!(err, Error::CredentialConflict);
+    }
 }
 
 /// Holds the single operation slot; dropping it returns AgyFlip to idle.
@@ -78,6 +86,7 @@ impl Orbit {
                 quotas: HashMap::new(),
                 active_id: None,
                 identity_stale: false,
+                storage_conflict: false,
                 operation: Operation::Idle,
                 refreshing: false,
                 refreshed_at: None,
@@ -132,6 +141,7 @@ impl Orbit {
             client: ClientStatus {
                 active_id: state.active_id.clone(),
                 identity_stale: state.identity_stale,
+                storage_conflict: state.storage_conflict,
                 installed: state.install.is_some(),
                 running: state.running,
             },

@@ -29,7 +29,8 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
     if orbit.state().registry.get(target_id).is_none() {
         return Err(Error::AccountNotFound);
     }
-    let session = live::read(&install)?;
+    let sign_in_error = |err: &Error| orbit.update(|state| state.sign_in_error(err));
+    let session = live::read(&install).inspect_err(sign_in_error)?;
     let writer = session.writer_id()?;
     let refresh_token = vault::get(target_id)?.ok_or(Error::AccountNotFound)?;
     let http = orbit.http()?;
@@ -67,11 +68,20 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
         vault::set(target_id, current_grant)?;
     }
 
+    // 授权和身份查询可能需要一段时间。关闭应用前再次确认其他客户端没有切号。
+    if session.is_unified() {
+        let latest = live::read(&install).inspect_err(sign_in_error)?;
+        if !session.same_sign_in(&latest).inspect_err(sign_in_error)? {
+            sign_in_error(&Error::CredentialConflict);
+            return Err(Error::CredentialConflict);
+        }
+    }
     orbit.set_operation(step(SwitchStep::Closing));
     process::stop_all(Some(&install)).await?;
 
     orbit.set_operation(step(SwitchStep::Writing));
     if let Err(err) = session.replace(&install, &bundle) {
+        sign_in_error(&err);
         if !matches!(err, Error::RollbackFailed) {
             let _ = process::launch(&install).await;
         }
@@ -84,16 +94,15 @@ pub async fn switch(orbit: &Arc<Orbit>, target_id: &str) -> Result<()> {
         orbit.update(|state| state.identity_stale = state.active_id.is_some());
         return Err(err.after_switch());
     }
-    let Some(fingerprint) =
-        verify_reopened_session(&install, &session, &http, &bundle, target_id).await
-    else {
-        orbit.update(|state| state.identity_stale = state.active_id.is_some());
-        return Err(Error::SignInUnconfirmed);
-    };
+    let fingerprint = verify_reopened_session(&install, &session, &http, &bundle, target_id)
+        .await
+        .inspect_err(sign_in_error)
+        .map_err(|_| Error::SignInUnconfirmed)?;
     orbit
         .tokens
         .put(target_id, grant.access_token, grant.expires_in);
     orbit.update(|state| {
+        state.storage_conflict = false;
         state.active_id = Some(target_id.to_owned());
         state.identity_stale = false;
         if let Err(err) = state.registry.set_live_fingerprint(fingerprint) {
@@ -114,21 +123,44 @@ async fn verify_reopened_session(
     http: &reqwest::Client,
     target: &Bundle,
     target_id: &str,
-) -> Option<String> {
+) -> Result<String> {
     if previous.is_unified() && !process::wait_for_language_server(install).await {
-        return None;
+        return Err(Error::SignInUnconfirmed);
     }
-    let install = install.clone();
-    let reopened = tokio::task::spawn_blocking(move || live::read(&install))
-        .await
-        .ok()?
-        .ok()?;
+    let read = || {
+        let install = install.clone();
+        tokio::task::spawn_blocking(move || live::read(&install))
+    };
+    let mut reopened = read().await.map_err(|_| Error::SignInUnconfirmed)??;
     if !previous.same_layout(&reopened) {
-        return None;
+        return Err(Error::CredentialConflict);
     }
-    reopened.writer_id().ok()?;
-    let live = reopened.bundle?;
-    verify_identity(http, &live, target, target_id).await
+    if previous.is_unified() {
+        // 后台进程刚出现时读到的可能仍是我们写入的值。再读一次，检查启动期间的回写。
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let settled = read().await.map_err(|_| Error::SignInUnconfirmed)??;
+        if !reopened.same_sign_in(&settled)? {
+            return Err(Error::CredentialConflict);
+        }
+        reopened = settled;
+    }
+    verify_saved_accounts(http, reopened.credentials(), target, target_id)
+        .await
+        .ok_or(Error::SignInUnconfirmed)
+}
+
+async fn verify_saved_accounts<'a>(
+    http: &reqwest::Client,
+    credentials: impl Iterator<Item = &'a Bundle>,
+    target: &Bundle,
+    target_id: &str,
+) -> Option<String> {
+    // 客户端启动后可能刷新了某一份凭据。逐份核对身份，不能只确认刚写过的钥匙串。
+    let mut fingerprint = None;
+    for saved in credentials {
+        fingerprint = Some(verify_identity(http, saved, target, target_id).await?);
+    }
+    fingerprint
 }
 
 async fn verify_identity(
@@ -137,12 +169,17 @@ async fn verify_identity(
     target: &Bundle,
     target_id: &str,
 ) -> Option<String> {
-    if live
-        .id_token_email
-        .as_ref()
-        .zip(target.id_token_email.as_ref())
-        .is_some_and(|(actual, expected)| !actual.eq_ignore_ascii_case(expected))
-        || live.claims().is_some_and(|claims| claims.sub != target_id)
+    let claims = live.claims();
+    let emails = [
+        live.id_token_email.as_deref(),
+        claims.as_ref().and_then(|c| c.email.as_deref()),
+    ];
+    if target.id_token_email.as_deref().is_some_and(|expected| {
+        emails
+            .into_iter()
+            .flatten()
+            .any(|actual| !actual.eq_ignore_ascii_case(expected))
+    }) || claims.is_some_and(|claims| claims.sub != target_id)
     {
         return None;
     }
@@ -215,5 +252,30 @@ mod tests {
                 .await
                 .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn every_copy_must_match_the_reopened_account() {
+        use base64::Engine;
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let http = reqwest::Client::new();
+        let target = Bundle::decode(r#"{"token":{"access_token":"access","refresh_token":"refresh"},"id_token_email":"target@example.invalid"}"#).unwrap();
+        assert!(
+            verify_saved_accounts(&http, [&target, &target].into_iter(), &target, "target")
+                .await
+                .is_some()
+        );
+        for claims in [
+            r#"{"sub":"other"}"#,
+            r#"{"sub":"target","email":"other@example.invalid"}"#,
+        ] {
+            let mut stale = target.clone();
+            stale.id_token = Some(format!("h.{}.s", URL_SAFE_NO_PAD.encode(claims)));
+            assert!(
+                verify_saved_accounts(&http, [&target, &stale].into_iter(), &target, "target")
+                    .await
+                    .is_none()
+            );
+        }
     }
 }

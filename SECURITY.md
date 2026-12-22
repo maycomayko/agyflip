@@ -12,7 +12,9 @@ The Antigravity-only fork manages the user's own Google subscription sign-ins.
 | Diagnostic logs | OS application log directory |
 
 AgyFlip manages its own registry, app preferences and saved credentials in the Rust backend.
-The active sign-in belongs to Antigravity Desktop.
+The active sign-in belongs to Antigravity Desktop. A unified sign-in may already include
+a plaintext JSON file. AgyFlip updates that file only when it exists and the sign-in can
+be confirmed. It never adds a plaintext copy to a keyring-only unified session.
 
 The app uses Google's OAuth and profile endpoints. The optional plan and quota display calls
 Antigravity's internal endpoints only after the user enables it and confirms the risk notice.

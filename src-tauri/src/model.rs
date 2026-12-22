@@ -57,6 +57,7 @@ pub enum QuotaState {
 pub struct ClientStatus {
     pub active_id: Option<String>,
     pub identity_stale: bool,
+    pub storage_conflict: bool,
     pub installed: bool,
     pub running: bool,
 }

@@ -1,6 +1,6 @@
 [package]
 name = "agyflip"
-version = "0.4.4"
+version = "0.4.5"
 description = "Menu bar / tray accounts and quotas for Antigravity"
 authors = ["OrbitSwitch contributors"]
 license = "MIT"
@@ -48,7 +48,7 @@ window-vibrancy = "0.8"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSView"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Memory", "Win32_System_Threading"] }
 
 [profile.release]
 codegen-units = 1

@@ -114,9 +114,8 @@ pub async fn sync_live(orbit: &Arc<Orbit>) -> Result<()> {
     let session = tokio::task::spawn_blocking(move || live::read(&install))
         .await
         .map_err(|err| Error::Invalid(err.to_string()))?
-        .inspect_err(|_| {
-            orbit.update(|state| state.identity_stale = state.active_id.is_some());
-        })?;
+        .inspect_err(|err| orbit.update(|state| state.sign_in_error(err)))?;
+    orbit.state().storage_conflict = false;
     let Some(bundle) = session.bundle else {
         orbit.update(|state| {
             state.active_id = None;

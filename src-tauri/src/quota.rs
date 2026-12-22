@@ -175,6 +175,7 @@ mod tests {
                 quotas: Default::default(),
                 active_id: None,
                 identity_stale: false,
+                storage_conflict: false,
                 operation: Operation::Idle,
                 refreshing: false,
                 refreshed_at: None,
