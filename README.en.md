@@ -1,6 +1,15 @@
 # AgyFlip for Antigravity Desktop
 
-[简体中文](README.md) · [Download](https://github.com/maycomayko/agyflip/releases/latest) · [Build from source](docs/release.md) · [Compatibility](docs/status.md)
+[简体中文](README.md) · [Past releases](https://github.com/maycomayko/agyflip/releases) · [Build from source](docs/release.md) · [Compatibility](docs/status.md)
+
+> [!IMPORTANT]
+> **AgyFlip is no longer maintained. [v0.4.5](https://github.com/maycomayko/agyflip/releases/tag/v0.4.5) was the final release.**
+>
+> Antigravity has changed its sign-in flow and credential storage several times. Each change required more development and testing. I switch accounts only occasionally, so the time I save no longer justifies maintaining a separate tool.
+>
+> I recommend signing out of Antigravity Desktop and signing back in with the other account. The source and past releases remain available for reference. There will be no further updates.
+
+## About the archived app
 
 A lightweight menu bar and tray app for switching between your Google accounts in Antigravity Desktop.
 

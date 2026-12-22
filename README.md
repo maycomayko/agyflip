@@ -1,6 +1,15 @@
 # AgyFlip · Antigravity 桌面版
 
-[English](README.en.md) · [下载](https://github.com/maycomayko/agyflip/releases/latest) · [从源码构建](docs/release.md) · [兼容与验证记录](docs/status.md)
+[English](README.en.md) · [历史版本](https://github.com/maycomayko/agyflip/releases) · [从源码构建](docs/release.md) · [兼容与验证记录](docs/status.md)
+
+> [!IMPORTANT]
+> **AgyFlip 已停止维护，最后发布的版本为 [v0.4.5](https://github.com/maycomayko/agyflip/releases/tag/v0.4.5)。**
+>
+> Antigravity 多次调整登录流程和凭据存储方式，AgyFlip 也需要反复适配和测试。我只偶尔换号，手动登录比单独维护一个切号工具更省心。
+>
+> 建议直接在 Antigravity 桌面端退出当前账号，再登录另一个账号。源码和历史版本保留供参考，今后不再发布更新。
+
+## 历史版本说明
 
 一个轻量的菜单栏和系统托盘工具，用来切换 Antigravity 桌面端账号。
 
@@ -15,6 +24,6 @@
 
 在 macOS 上实测 Antigravity 2.35.2，Free 和 Pro 双向切换后，本机项目仍在，旧会话可以继续聊，已安装的插件可以使用。两个方向都出现了 Antigravity 的引导弹窗，点击「继续」即可回到工作区。[验证详情](docs/status.md#installed-client-verification-macos)
 
-Release 提供 Apple Silicon 版 macOS 26+ 和 Windows 10/11 x64 的下载。Windows 实机切号尚待验证。Antigravity 各版本的验证范围见[验证记录](docs/status.md)。
+历史版本提供 Apple Silicon 版 macOS 26+ 和 Windows 10/11 x64 的安装包。Windows 实机切号未经验证。Antigravity 各版本的验证范围见[验证记录](docs/status.md)。
 
 [MIT](LICENSE) · 基于 [OrbitSwitch](https://github.com/shengyy/orbitswitch) 的桌面专用 fork。
